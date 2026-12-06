@@ -2671,6 +2671,26 @@ const TEXTS = {
   rock: ["Prod outage on Tuesday","Requirements changed mid-sprint","Staging was down 2 days","Blocked on API keys from vendor","Release slipped","Flaky e2e tests blocked merges"],
   barnacle: ["PR descriptions too thin","Too many meetings Thursday","Tickets missing acceptance criteria","Slow feedback from QA","Forgot to update the board","Onboarding doc is stale","Retro actions not followed up","Estimates were optimistic"]
 };
+/* Real teams write the same problem in their own words. Simulated people sometimes do too,
+   so the facilitator can show merging in a demo (Lis, 2026-12-06). */
+const SAME_AS = {
+  "Prod outage on Tuesday": ["Tuesday's outage ate the sprint","Production went down"],
+  "Staging was down 2 days": ["Staging environment broken","Couldn't test on staging"],
+  "Release slipped": ["We missed the release date","Release was late again"],
+  "Flaky e2e tests blocked merges": ["E2E tests keep failing randomly","Flaky tests"],
+  "Too many meetings Thursday": ["Thursday was all meetings","Meeting overload"],
+  "Slow feedback from QA": ["Waited days for QA","QA reviews were slow"],
+  "Tickets missing acceptance criteria": ["Unclear tickets","Stories had no acceptance criteria"]
+};
+function simProblemText(type){
+  const written = S.cards.filter(c => c.type === type).map(c => c.text);
+  const twins = written.filter(t => SAME_AS[t]);
+  if (twins.length && Math.random() < .35){
+    const left = SAME_AS[pick(twins)].filter(t => !written.includes(t));
+    if (left.length) return pick(left);
+  }
+  return pick(TEXTS[type]);
+}
 let simTimer = null, simPaused = false, simJoinTimer = null;
 /* People board one by one, a few seconds apart, like a real room filling up */
 function simJoin(){
@@ -2716,7 +2736,7 @@ function simStep(){
     const want = sims.filter(x => (S.contributors[x.id] || 0) < (simPlan.get(x.id) || { cards: 0 }).cards);
     if (!want.length) return false;
     const p = pick(want), r = Math.random(), type = r < .45 ? "wind" : r < .65 ? "rock" : "barnacle";
-    dispatch({ type:"card.add", by: p.id, card: markReturning(makeCard(type, pick(TEXTS[type]), p.id, p.name, Math.random() < C.SIM_ANON_RATE)) });
+    dispatch({ type:"card.add", by: p.id, card: markReturning(makeCard(type, type === "wind" ? pick(TEXTS.wind) : simProblemText(type), p.id, p.name, Math.random() < C.SIM_ANON_RATE)) });
   } else if (S.phase === 2 && S.cards.length){
     const want = sims.filter(x => personVotesUsed(x.id) < Math.min(C.VOTES_PER_PERSON, (simPlan.get(x.id) || { votes: 0 }).votes));
     if (!want.length) return false;
