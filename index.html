@@ -89,9 +89,12 @@ details.more-problems summary{cursor:pointer;color:var(--ui-muted);font-size:13.
    of the screen at full width, so far-apart cards can be dragged onto each other */
 body.cards-expanded{--sea-h:24vh}
 body.cards-expanded #stage{width:calc(100vw - 32px)!important}
-/* the quieter steps keep a readable line length inside the wide box */
-body.cards-expanded #stage.st-dock .stage-body,body.cards-expanded #stage.st-sail .stage-body,body.cards-expanded #stage.st-harbor .stage-body{max-width:900px}
+/* the quieter steps have no board: the box stays a readable width, so the speedometer sits next to the content (Lis 2026-12-06) */
+body.cards-expanded #stage.st-dock,body.cards-expanded #stage.st-sail,body.cards-expanded #stage.st-harbor{width:min(860px,calc(100vw - 32px))!important}
 /* compact cards: text and votes on one row, so far more cards fit without scrolling */
+body.cards-expanded #stage .card-menu{width:30px;height:26px;padding:0;margin-right:2px;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none;font-size:16px;line-height:1}
+/* the remove question takes its own row, so the card text is never squeezed */
+body.cards-expanded #stage.st-nav .card:has(.rm-ask)>.meta{grid-column:1/-1;grid-row:auto;justify-content:flex-end}
 body.cards-expanded #stage.st-nav .card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:6px 10px;margin:5px 0}
 body.cards-expanded #stage.st-nav .card>*{grid-column:1/-1}
 body.cards-expanded #stage.st-nav .card>p:first-of-type{grid-column:1;margin:0}
@@ -2421,6 +2424,7 @@ function applyExpanded(){
   document.body.classList.toggle("cards-expanded", on);
   const b = stage.querySelector(".expand-btn");
   if (b){ b.textContent = on ? "Shrink ⤡" : "Expand ⤢"; b.setAttribute("aria-pressed", String(on)); }
+  if (S && S.phase === 2) fillStage(2); // compact cards use short card tools
   requestAnimationFrame(fitScene);
 }
 function setCollapsed(v){
@@ -2801,7 +2805,7 @@ function tile(c, mode){
         h("b", { text: String(total) }),
         h("small", { class:"yours", "aria-hidden":"true", text: mine ? `${mine} yours` : "" })),
       h("button", { type:"button", "data-fk":"p" + c.id, "aria-label":`Vote: ${c.text}`, text:"+", disabled: !canVote(c, me.id, 1), onclick: () => myVote(c.id, +1) })));
-    if (isFac() && !c.scraped) meta.prepend(moveSelect(c), removeButton(c));
+    if (isFac() && !c.scraped) meta.prepend(...(expandOn() && removeId !== c.id ? [cardMenu(c)] : [moveSelect(c), removeButton(c)]));
   } else if (isAct){
     if (isFac() && editId === c.id){ li.append(actionForm(c)); return li; }
     meta.append(c.owner ? h("span", { text:`Owner: ${c.owner}` }) : h("span", { class:"warn-t", text:"⚠ No owner" }), h("span", { class:"muted", text: dueText(c.due) }));
@@ -2873,6 +2877,17 @@ function removeButton(c){
     h("span", { text: n ? `Remove it and the ${plural(n, "card")} merged in?` : "Remove this card?" }),
     h("button", { class:"btn small danger", type:"button", "data-fk":"rmy" + c.id, text:"Remove", onclick: () => dispatch({ type:"card.remove", cardId: c.id }) }),
     h("button", { class:"btn small ghost", type:"button", "data-fk":"rmn" + c.id, text:"Keep", onclick: () => { removeId = null; renderStage(); } }));
+}
+/* Expanded Navigate: compact cards keep one narrow ⋯ menu (move or remove), like most retro boards, so the text keeps its room */
+function cardMenu(c){
+  const sel = h("select", { class:"move-sel card-menu", "data-fk":"cm" + c.id, "aria-label":`Card actions: ${c.text}`, title:"Move or remove this card" },
+    h("option", { value:"", text:"⋯" }), TYPES.filter(([t]) => t !== c.type).map(([t, name]) => h("option", { value:t, text:`Move to ${name}` })),
+    h("option", { value:"-remove", text:"Remove card" }));
+  sel.onchange = () => {
+    if (sel.value === "-remove"){ removeId = c.id; renderStage(); }
+    else if (sel.value) dispatch({ type:"retype", cardId: c.id, to: sel.value });
+  };
+  return sel;
 }
 function moveSelect(c){
   const sel = h("select", { class:"move-sel", "data-fk":"mv" + c.id, "aria-label":`Move to another column: ${c.text}`, title:"Move to another column" },
