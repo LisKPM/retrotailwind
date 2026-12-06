@@ -2549,7 +2549,7 @@ function stageStat(p){
 }
 let showMoreProblems = false; // this tab only
 function stageContent(p){
-  if (p === 0) return [S.captain ? h("p", { class:"muted" }, "⎈ Captain this retro: ", h("b", { text: S.captain })) : null, ...checkinSection(), ...safetySection(), ...whereWeLeftOff(), ...bottleSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
+  if (p === 0) return [...whereWeLeftOff(), S.captain ? h("p", { class:"muted" }, "⎈ Captain this retro: ", h("b", { text: S.captain })) : null, ...checkinSection(), ...safetySection(), ...bottleSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
     h("span", { class:"crew-chip" }, h("span", { class:"dot", style:`background:${x.color}` }), x.id === me.id ? `${x.name} (you)` : x.name)))];
   if (p === 1){
     const mine = S.cards.filter(c => myCards.has(c.id)).reverse();
