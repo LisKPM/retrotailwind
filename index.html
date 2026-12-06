@@ -782,7 +782,7 @@ const DEFAULTS = {
   VOTES_PER_PERSON: 5, MAX_VOTES_PER_CARD: 3, SILENT_TIMER_MIN: 3, SHOW_SPEEDOMETER: true,
   MAX_EFFECTS: 4, MAX_BARNACLE_SPRITES: 12, MAX_ROCK_SPRITES: 5, TOAST_MERGE_MS: 2000, HISTORY_MINUTES: 10, SCENE_SPEED_SCALE: 14,
   SIM_PEOPLE: 8, SIM_ACTIONS_PER_MIN: 10, SIM_ANON_RATE: 0.15, SIM_QUIET_RATE: 0.15,
-  SAIL_MIN: 7, NAV_MIN: 5, COURSE_MIN: 10, HARBOR_MIN: 5
+  SAIL_MIN: 7, NAV_MIN: 5, COURSE_MIN: 10, HARBOR_MIN: 5, MAX_ACTIONS: 5
 };
 /* Tune shows only retro rules and demo tools (Lis, 2026-11-18). The speed and sea
    formulas are locked in DEFAULTS so knots mean the same in every team and sprint. */
@@ -790,6 +790,7 @@ const PARAMS = [
   ["Retro rules"],
   ["VOTES_PER_PERSON","Votes per person",1,20,1,"How many votes each person gets in Navigate. 3 to 5 suits most teams. Fewer votes force sharper choices."],
   ["MAX_VOTES_PER_CARD","Max votes per card (per person)",1,10,1,"How many of their votes one person may put on one card. 1 spreads votes out. 3 lets people stack votes on what matters most."],
+  ["MAX_ACTIONS","Max action items",1,5,1,"Most action items one retro can commit to. Set course lists only this many top problems. Many teams pick 1 to 3."],
   ["SILENT_TIMER_MIN","Silent writing (min)",.5,15,.5,"Length of the silent writing timer in Sail. Names on new cards stay hidden until it ends, so quieter people write without pressure. 3 to 5 minutes is typical."],
   ["SHOW_SPEEDOMETER","Show speedometer","bool",0,0,"Untick to hide the speedometer for everyone, for example with a new team that might read it as a score. Speed is still saved in the Logbook."],
   ["Demo (fake data)"],
@@ -1267,7 +1268,7 @@ function apply(a, local){
       break;
     case "action.set": {
       const c = byId(a.cardId); if (!c || c.type === "wind" || !a.text) return;
-      if (!c.scraped && S.cards.filter(x => x.scraped).length >= MAX_ACTIONS) return; // 5 actions per retro at most
+      if (!c.scraped && S.cards.filter(x => x.scraped).length >= C.MAX_ACTIONS) return; // at most C.MAX_ACTIONS actions per retro
       const fresh = !c.scraped, newOwner = a.owner && a.owner !== c.owner;
       c.scraped = true; c.action = a.text; c.owner = a.owner || null;
       recompute(); renderBarnacles(); renderRocks(); renderStars(); renderStage();
@@ -2180,17 +2181,16 @@ let builtPhase = null, composeType = null; // Lis 2026-11-20: nothing preselecte
    has no action item with an owner. Owned actions melt icebergs and patch sails, clearing the way. */
 // Lis 2026-11-20: Harbor lock OFF for now. Set to true to block Harbor again until every voted problem has an action + owner.
 const HARBOR_LOCK = false;
-/* A real retro commits to a few actions (Lis, 2026-12-06): at most MAX_ACTIONS per retro.
+/* A real retro commits to a few actions (Lis, 2026-12-06): at most C.MAX_ACTIONS per retro.
    Set course lists returning icebergs first, then the most voted problems, until the actions
-   already written plus the listed problems reach MAX_ACTIONS. Only those need an action before Harbor.
+   already written plus the listed problems reach C.MAX_ACTIONS. Only those need an action before Harbor.
    Icebergs and torn sails are unchanged: votes grow them, an owned action clears or patches them. */
-const MAX_ACTIONS = 5;
 function courseLists(s = S){
   const open = problems(s.cards).filter(c => !c.scraped), byVotes = (a, b) => totalVotes(b) - totalVotes(a);
   const back = open.filter(c => c.returned).sort(byVotes);
   const rest = open.filter(c => !c.returned).sort(byVotes);
   const ranked = [...back, ...rest.filter(c => totalVotes(c) > 0)];
-  const room = Math.max(0, MAX_ACTIONS - s.cards.filter(c => c.scraped).length);
+  const room = Math.max(0, C.MAX_ACTIONS - s.cards.filter(c => c.scraped).length);
   return { top: ranked.slice(0, room), more: [...ranked.slice(room), ...rest.filter(c => !totalVotes(c))] };
 }
 const needsAction = (s = S) => [...courseLists(s).top.filter(c => totalVotes(c) > 0),
@@ -2379,13 +2379,13 @@ function stageContent(p){
   const actList = acts.length ? h("ul", { class:"cards" }, acts.map(c => tile(c, p === 3 ? "owner" : "action"))) : h("p", { class:"muted", text: p === 3 ? "None yet" : "No action items this time" });
   const noOwner = acts.filter(c => !c.owner).length;
   if (p === 3){
-    // Top problems only, so the retro ends with MAX_ACTIONS actions or fewer; the rest fold away
+    // Top problems only, so the retro ends with C.MAX_ACTIONS actions or fewer; the rest fold away
     const { top, more } = courseLists();
-    const fold = more.length && isFac() ? h("details", { class:"more-problems" }, h("summary", { text:`Show ${plural(more.length, "more problem")} outside the top ${MAX_ACTIONS}` }), h("ul", { class:"cards" }, more.map(c => tile(c, "course")))) : null;
+    const fold = more.length && isFac() ? h("details", { class:"more-problems" }, h("summary", { text:`Show ${plural(more.length, "more problem")} outside the top ${C.MAX_ACTIONS}` }), h("ul", { class:"cards" }, more.map(c => tile(c, "course")))) : null;
     if (fold){ fold.open = showMoreProblems; fold.ontoggle = () => { showMoreProblems = fold.open; }; }
     return [
-      top.length || fold ? h("section", {}, h("h3", { class:"col-h", text: top.length ? `Top ${MAX_ACTIONS} problems` : "Other problems" }), top.length ? h("ul", { class:"cards" }, top.map(c => tile(c, "course"))) : null, fold) : null,
-      h("section", {}, h("h3", { class:"col-h" }, "★ Action items ", h("span", { class:"count-pill", text:`${acts.length} of ${MAX_ACTIONS}` })), actList)
+      top.length || fold ? h("section", {}, h("h3", { class:"col-h", text: top.length ? (C.MAX_ACTIONS === 1 ? "Top problem" : `Top ${C.MAX_ACTIONS} problems`) : "Other problems" }), top.length ? h("ul", { class:"cards" }, top.map(c => tile(c, "course"))) : null, fold) : null,
+      h("section", {}, h("h3", { class:"col-h" }, "★ Action items ", h("span", { class:"count-pill", text:`${acts.length} of ${C.MAX_ACTIONS}` })), actList)
     ];
   }
   if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }), ...nextStarSection()];
@@ -2440,7 +2440,7 @@ function tile(c, mode){
   }
   // Navigate: show live which problems make the top cut for Set course, so votes have a purpose
   if (mode === "vote" && c.type !== "wind" && S.phase === 2 && totalVotes(c) > 0 && courseLists().top.includes(c))
-    li.querySelector("p").append(h("span", { class:"badge top inline", title:`Among the ${MAX_ACTIONS} most voted problems. These get an action in Set course.`, text:`★ Top ${MAX_ACTIONS}` }));
+    li.querySelector("p").append(h("span", { class:"badge top inline", title:`Among the ${C.MAX_ACTIONS} most voted problems. These get an action in Set course.`, text:`★ Top ${C.MAX_ACTIONS}` }));
   if ((mode === "vote" || mode === "course") && isFac() && !c.scraped) dragMerge(li, c, mode === "course");
   if (c.returned && S.phase >= 2){
     li.append(h("div", { class:"back-row" },
@@ -2467,7 +2467,7 @@ function tile(c, mode){
       onclick: () => { editId = c.id; delete drafts[c.id]; renderStage(); } }));
   } else {
     meta.append(h("span", { text: plural(total, "vote") }));
-    if (isFac() && S.cards.filter(x => x.scraped).length < MAX_ACTIONS){ li.append(meta, actionForm(c)); return li; }
+    if (isFac() && S.cards.filter(x => x.scraped).length < C.MAX_ACTIONS){ li.append(meta, actionForm(c)); return li; }
   }
   li.append(meta);
   return li;
@@ -2664,7 +2664,7 @@ function stepHint(p){
     : p === 4 && !S.star ? "Check the action items, then save the voyage. The next star comes after."
     : PHASES[p].hint;
   return h("p", { class:"step-hint", text: p === 2 && isFac() ? text + " Drag a card onto a duplicate to merge them, or onto another column if it landed in the wrong one."
-    : p === 3 && isFac() ? text + ` Up to ${MAX_ACTIONS} actions. Drag a problem by its ⠿ onto a duplicate to merge them.` : text });
+    : p === 3 && isFac() ? text + ` Up to ${plural(C.MAX_ACTIONS, "action")}. Drag a problem by its ⠿ onto a duplicate to merge them.` : text });
 }
 
 /* ================================================================
