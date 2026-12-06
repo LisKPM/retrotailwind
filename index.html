@@ -389,6 +389,7 @@ td.warn-c{color:var(--rock)}
 .badge.inline{margin-left:0}
 .badge.ok{background:rgba(127,214,194,.18);color:var(--wind)}
 .badge.bad{background:rgba(240,138,126,.18);color:var(--rock)}
+.badge.top{background:rgba(255,214,102,.16);color:#ffd666;margin-left:6px}
 .badge.neutral{background:rgba(255,255,255,.08);color:var(--ui-muted)}
 .voy-d{font-size:12.5px;color:var(--ui-muted);margin-top:3px}
 .voy-d .s{color:var(--star)}
@@ -2437,6 +2438,9 @@ function tile(c, mode){
       isFac() && mode === "vote" ? h("button", { class:"btn small ghost", type:"button", "data-fk":"u" + k.id, "aria-label":`Take out: ${k.text}`, text:"Take out",
         onclick: () => dispatch({ type:"ungroup", cardId: c.id, childId: k.id }) }) : null))));
   }
+  // Navigate: show live which problems make the top cut for Set course, so votes have a purpose
+  if (mode === "vote" && c.type !== "wind" && S.phase === 2 && totalVotes(c) > 0 && courseLists().top.includes(c))
+    li.querySelector("p").append(h("span", { class:"badge top inline", title:`Among the ${MAX_ACTIONS} most voted problems. These get an action in Set course.`, text:`★ Top ${MAX_ACTIONS}` }));
   if ((mode === "vote" || mode === "course") && isFac() && !c.scraped) dragMerge(li, c, mode === "course");
   if (c.returned && S.phase >= 2){
     li.append(h("div", { class:"back-row" },
