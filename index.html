@@ -175,6 +175,9 @@ body.is-fac .step:hover{color:var(--ui-text)}
 .stage-foot .grow{flex:1}
 .waiting{font-size:13px;color:var(--ui-muted)}
 .docked{font-size:16px;font-weight:600;margin:4px 0 10px}
+.voy-sum{background:rgba(127,214,194,.08);border:1px solid rgba(127,214,194,.25);border-radius:10px;padding:8px 12px;margin:0 0 12px}
+.voy-sum b{color:var(--wind);font-size:14px}
+.voy-sum ul{margin:4px 0 0;padding-left:18px;display:flex;flex-wrap:wrap;gap:2px 26px}
 .btn.ghost{background:transparent;border-color:transparent}
 .btn.ghost:hover{background:rgba(255,255,255,.08)}
 #stage h3{margin:10px 0 6px;font-size:13px;color:var(--ui-muted);font-weight:600}
@@ -240,6 +243,7 @@ ul.cards{list-style:none;margin:0;padding:0 0 6px}
 .vote button:disabled{opacity:.45;cursor:not-allowed;background:transparent}
 .vote .n{min-width:44px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ui-text)}
 .vote .n b{font-size:16px;line-height:1;font-variant-numeric:tabular-nums}
+.vote .yours{font-size:11.5px;line-height:1;color:var(--wind);min-height:11px;white-space:nowrap}
 .pips{display:flex;gap:3px}
 .pips i{width:7px;height:7px;border-radius:50%;border:1.5px solid rgba(127,214,194,.55)}
 .pips i.on{background:var(--wind);border-color:var(--wind)}
@@ -1548,7 +1552,7 @@ for (let i=0;i<9;i++){
 /* ================================================================
    WEATHER — how the sprint felt, from the sea mood (Lis, 2026-11-18).
    Calm: sun, blue water. Breezy: a few clouds. Choppy: grey sky, sun gone.
-   Rough: dark sky, light rain. Stormy: near black, heavy rain, rare lightning.
+   Rough: dark sky, no rain. Stormy: near black, rain, rare lightning (rain only at Stormy, demo review 2026-12-06).
    Never changes speed. r is the smoothed roughness 0..1.
    ================================================================ */
 const lerpHex = (a, b, f) => "#" + [0,2,4].map(i => Math.round(parseInt(a.substr(i+1,2),16) * (1-f) + parseInt(b.substr(i+1,2),16) * f).toString(16).padStart(2,"0")).join("");
@@ -1567,8 +1571,8 @@ function tickWeather(r, dt, now){
   $("wave2").setAttribute("fill", lerpHex("#1d4e72", "#232e37", grey));
   const shown = 2 + r * 7, cloudC = lerpHex("#f6efe6", "#59626c", ramp(r, .2, .8));
   clouds.forEach((c, i) => { c.g.setAttribute("opacity", (c.base * clamp(shown - i, 0, 1) * (1 + grey * .3)).toFixed(3)); c.g.setAttribute("fill", cloudC); });
-  // rain from Rough (.55) up, heavy in Stormy
-  const rain = ramp(r, .5, .9);
+  // rain only once the sea is Stormy (.75 up), so the scene stays calm until problems really pile up
+  const rain = ramp(r, .75, .95);
   $("rain").setAttribute("opacity", (rain * .55).toFixed(3));
   if (rain > 0) drops.forEach((d, i) => {
     const on = i < 25 + rain * 65;
@@ -2574,7 +2578,7 @@ function stageContent(p){
     ];
   }
   const copyActs = acts.length ? copyButton(() => ordersText(S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, owner: c.owner, due: c.due, done: c.done ? true : null })), S.ship)) : null;
-  if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }),
+  if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }), voyageSummary(),
     acts.length ? h("h3", { class:"col-h", text:"★ Action items" }) : null,
     acts.length ? h("p", { class:"muted", text:"Owners can open this room any day before the next retro and mark their action done." }) : null,
     copyActs, acts.length ? actList : null, ...nextStarSection(), ...captainSection(), ...bottleSection()];
@@ -2582,6 +2586,23 @@ function stageContent(p){
     copyActs,
     noOwner ? h("p", { class:"warn", role:"note", text:`⚠ ${plural(noOwner, "action item")} ${noOwner === 1 ? "has" : "have"} no owner. ${isFac() ? "Use Edit to pick one." : "Unowned actions rarely get done."}` }) : null,
     actList];
+}
+/* Voyage summary after Save (demo review 2026-12-06): the end score of this retro, everyone sees it.
+   Team level only: shares of the crew and the final speed, never names, never a live counter.
+   Compared with the last saved voyage when there is one. */
+function voyageSummary(){
+  const hNow = retroHealth(S, C, people().length);
+  const prev = [...(team.sessions || [])].reverse().find(v => v.id !== S.id && v.health);
+  const pct = x => x == null ? null : Math.round(x * 100);
+  const cmp = (now, before) => before == null || now == null ? "" : now > before ? ` (up from ${before}%)` : now < before ? ` (down from ${before}%)` : " (same as last time)";
+  const wrote = pct(hNow.voices), voted = pct(hNow.present ? hNow.voters / hNow.present : null);
+  const pw = prev ? pct(prev.health.voices) : null, pv = prev && prev.health.present ? pct(prev.health.voters / prev.health.present) : null;
+  const items = [
+    wrote != null ? `${wrote}% of the crew wrote a card${cmp(wrote, pw)}` : null,
+    voted != null ? `${voted}% voted${cmp(voted, pv)}` : null,
+    `${plural(hNow.actionsOwned, "action")} with an owner`,
+  ].filter(Boolean);
+  return h("div", { class:"voy-sum", role:"note" }, h("b", { text:"Voyage summary" }), h("ul", {}, items.map(t => h("li", { text: t }))));
 }
 /* Dock: check in. One tap, optional word, shown with no names */
 let ciT = null;
@@ -2778,7 +2799,7 @@ function tile(c, mode){
       h("button", { type:"button", "data-fk":"m" + c.id, "aria-label":`Remove my vote: ${c.text}`, text:"−", disabled: !mine, onclick: () => myVote(c.id, -1) }),
       h("span", { class:"n", "aria-label":`${plural(total, "vote")}, ${mine} yours` },
         h("b", { text: String(total) }),
-        h("span", { class:"pips", "aria-hidden":"true" }, Array.from({ length: C.MAX_VOTES_PER_CARD }, (_, i) => h("i", { class: i < mine ? "on" : null })))),
+        h("small", { class:"yours", "aria-hidden":"true", text: mine ? `${mine} yours` : "" })),
       h("button", { type:"button", "data-fk":"p" + c.id, "aria-label":`Vote: ${c.text}`, text:"+", disabled: !canVote(c, me.id, 1), onclick: () => myVote(c.id, +1) })));
     if (isFac() && !c.scraped) meta.prepend(moveSelect(c), removeButton(c));
   } else if (isAct){
@@ -3286,11 +3307,14 @@ function frame(now){
     needle.setAttribute("transform", `rotate(${-90 + f*180} 50 52)`);
     targetTick.setAttribute("transform", `rotate(${-90 + ft*180} 50 52) translate(0,-2)`);
     gaugeArc.setAttribute("stroke-dasharray", `${f*100} 100`);
-    gaugeArc.setAttribute("stroke", f >= .75 ? "var(--zone-green)" : f >= .3 ? "var(--zone-yellow)" : "var(--zone-red)");
+    // First minute of Sail: people are still typing their first card, so a low share is not a quiet team yet.
+    // Show the gauge neutral instead of red (the speed itself is unchanged).
+    const warming = S.phase === 1 && S.phaseStartedAt && Date.now() - S.phaseStartedAt < 60000 && f < .3;
+    gaugeArc.setAttribute("stroke", warming ? "rgba(255,255,255,.45)" : f >= .75 ? "var(--zone-green)" : f >= .3 ? "var(--zone-yellow)" : "var(--zone-red)");
     $("knots").textContent = speed.toFixed(1);
     const docked = S.phase === 4 && S.harborEnergy != null; // speed is locked at the Harbor, so "picking up" would be wrong
     $("band").textContent = docked ? (f >= .75 ? "Arrived at full sail" : f >= .3 ? "Arrived at a steady pace" : "Arrived barely moving")
-      : f >= .75 ? "Full sail" : f >= .3 ? "Picking up speed" : "Barely moving";
+      : warming ? "Setting sail" : f >= .75 ? "Full sail" : f >= .3 ? "Picking up speed" : "Barely moving";
   }
   if (now - lastSample > 1000){ lastSample = now; sample(); }
   tickTimer(); tickHelm();
