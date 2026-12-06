@@ -801,7 +801,7 @@ const DEFAULTS = {
   ACTIONS_TARGET: 3, UNOWNED_ACTION: 0.5,
   VOTE_FACTOR: 0.25, ROCK_TROUBLE: 1.5, BARNACLE_TROUBLE: 0.5, UNOWNED_TROUBLE: 0.5, RETURN_STEP: 0.5, RETURN_CAP: 1.5,
   TAU: 2.5, MAX_ACCEL: 2.5,
-  VOTES_PER_PERSON: 5, MAX_VOTES_PER_CARD: 3, SILENT_TIMER_MIN: 3, SHOW_SPEEDOMETER: true,
+  VOTES_PER_PERSON: 5, MAX_VOTES_PER_CARD: 3, SILENT_TIMER_MIN: 3, SHOW_SPEEDOMETER: true, SAFETY_CHECK: false, ANON_DEFAULT: false,
   MAX_EFFECTS: 4, MAX_BARNACLE_SPRITES: 12, MAX_ROCK_SPRITES: 5, TOAST_MERGE_MS: 2000, HISTORY_MINUTES: 10, SCENE_SPEED_SCALE: 14,
   SIM_PEOPLE: 8, SIM_ACTIONS_PER_MIN: 10, SIM_ANON_RATE: 0.15, SIM_QUIET_RATE: 0.15,
   SAIL_MIN: 7, NAV_MIN: 5, COURSE_MIN: 10, HARBOR_MIN: 5, MAX_ACTIONS: 5
@@ -814,6 +814,8 @@ const PARAMS = [
   ["MAX_VOTES_PER_CARD","Max votes per card (per person)",1,10,1,"How many of their votes one person may put on one card. 1 spreads votes out. 3 lets people stack votes on what matters most."],
   ["MAX_ACTIONS","Max action items",1,5,1,"Most action items one retro can commit to. Set course lists only this many top problems. Many teams pick 1 to 3."],
   ["SILENT_TIMER_MIN","Silent writing (min)",.5,15,.5,"Length of the silent writing timer in Sail. Names on new cards stay hidden until it ends, so quieter people write without pressure. 3 to 5 minutes is typical."],
+  ["SAFETY_CHECK","Safety check at the Dock","bool",0,0,"Asks everyone, anonymously: how safe do you feel to speak openly today, 1 to 5. Only the average reaches you, and only once 3 people answered. It is saved in the Logbook trend."],
+  ["ANON_DEFAULT","Cards anonymous by default","bool",0,0,"Ticks Anonymous for everyone when they write a card. People can still untick it. Useful when the safety check is low."],
   ["SHOW_SPEEDOMETER","Show speedometer","bool",0,0,"Untick to hide the speedometer for everyone, for example with a new team that might read it as a score. Speed is still saved in the Logbook."],
   ["Demo (fake data)"],
   ["SIM_PEOPLE","Simulated people",1,40,1,"Demo only. How many fake people join when you press Simulate team. They arrive one by one, a few seconds apart."],
@@ -988,6 +990,9 @@ function anonId(){ const k = "rtw-anon-" + team.id; let v = sget(k, true); if (!
 /* Check-in weather (Derby & Larsen: everyone says something in the first minutes) */
 const WEATHER = [["sun","Sunny","#ffd36b"],["cloud","Cloudy","#cfd8df"],["rain","Rainy","#7cb6e8"],["storm","Stormy","#9b8fd0"]];
 const MAX_PENNANTS = 16;
+/* Anonymous 1 to 5 answers (safety check, worth it): the average only, and only from 3 answers up */
+const MIN_ANON = 3;
+const avgOf = obj => { const v = Object.values(obj || {}); return v.length >= MIN_ANON ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 /* Action items: due date text, and "is this my action" by owner name (owners mark their own Done between retros) */
 const dueText = due => due ? "by " + new Date(due + "T12:00").toLocaleDateString(undefined, { day:"numeric", month:"short" }) : "by next retro";
 const isMine = owner => !!owner && !!me.name && owner.trim().toLowerCase() === me.name.trim().toLowerCase();
@@ -1110,7 +1115,8 @@ function retroHealth(s, cfg = C, roomNow = 0){
     prevDone: done.length, prevTotal: prev.length,
     held: done.filter(a => !probs.some(c => cardTexts(c).some(t => similar(t, a.problem || a.text)))).length,
     returned: s.cards.filter(c => c.returned).map(c => ({ text: c.text, streak: c.returned.streak })),
-    sea: computeSea(s.cards, cfg).word
+    sea: computeSea(s.cards, cfg).word,
+    safety: avgOf(s.safety)
   };
 }
 /* Fixes that held, across sprints (pure, data only: nothing in the UI reads it).
@@ -1323,6 +1329,12 @@ function apply(a, local){
       c.scraped = true; c.action = a.text; c.owner = a.owner || null; c.due = a.due || null;
       recompute(); renderBarnacles(); renderRocks(); renderStars(); renderStage();
       plainToast(fresh ? `★ New action: ${a.text}` : newOwner ? `${a.owner} owns: ${a.text}` : `Action updated: ${a.text}`);
+      break;
+    }
+    case "safety": {
+      S.safety ||= {};
+      if (a.v >= 1 && a.v <= 5) S.safety[a.k] = a.v; else delete S.safety[a.k];
+      renderStage();
       break;
     }
     case "bottle.add": { // sealed until Sail: nobody can read it, and it adds no speed
@@ -2163,10 +2175,14 @@ const TREND_SERIES = [
   { key:"voted", label:"Voted", color:"#9fb8ff", val: h => h.present && h.voters != null ? h.voters / h.present : null },
   { key:"done", label:"Last retro's actions done", color:"var(--star)", val: h => h.prevTotal ? h.prevDone / h.prevTotal : null },
 ];
-function trendWord(vals){
+/* 1 to 5 answers, averaged (safety check, worth it) */
+const SCORE_SERIES = [
+  { key:"safety", label:"Safety check (1 to 5)", color:"#c9a2f2", val: h => h.safety ?? null },
+];
+function trendWord(vals, band = .05){
   const v = vals.filter(x => x != null); if (v.length < 2) return "";
   const last = v[v.length - 1], prev = v.slice(-4, -1), avg = prev.reduce((a, b) => a + b, 0) / prev.length;
-  return last - avg > .05 ? "rising" : avg - last > .05 ? "falling" : "steady";
+  return last - avg > band ? "rising" : avg - last > band ? "falling" : "steady";
 }
 function trendChart(rows, series, { min = 0, max = 1, fmt = x => Math.round(x * 100) + "%" } = {}){
   const W = 560, H = 170, L = 48, R = 40, T = 12, B = 34, n = rows.length;
@@ -2185,9 +2201,9 @@ function trendChart(rows, series, { min = 0, max = 1, fmt = x => Math.round(x * 
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.map(s => s.label).join(", "))} per voyage">${g}</svg>`;
   return box;
 }
-function trendLegend(rows, series){
+function trendLegend(rows, series, band){
   return h("ul", { class:"legend" }, series.map(s => {
-    const w = trendWord(rows.map(r => r.health ? s.val(r.health) : null));
+    const w = trendWord(rows.map(r => r.health ? s.val(r.health) : null), band);
     return h("li", { style:`--lc:${s.color}` }, h("i"), s.label, w ? h("span", { class:"muted" }, " · ", h("b", { text: w })) : null);
   }));
 }
@@ -2197,7 +2213,9 @@ function trendSection(sessions){
   if (rows.length < 2) return [...head, h("p", { class:"muted", text:"The trend appears after two saved voyages. Only you see it." })];
   return [...head,
     h("p", { class:"muted", text:"Only you see this. Shares of the crew per saved voyage, never names. Rising, steady or falling compares the last voyage with the three before it." }),
-    h("div", { class:"trend" }, trendChart(rows, TREND_SERIES), trendLegend(rows, TREND_SERIES))];
+    h("div", { class:"trend" }, trendChart(rows, TREND_SERIES), trendLegend(rows, TREND_SERIES)),
+    ...(rows.some(r => SCORE_SERIES.some(s => s.val(r.health) != null))
+      ? [h("div", { class:"trend" }, trendChart(rows, SCORE_SERIES, { min: 1, max: 5, fmt: v => v.toFixed(0) }), trendLegend(rows, SCORE_SERIES, .25))] : [])];
 }
 /* Facilitator only: passive retro health, last 5 voyages side by side. Never one score. */
 function healthSection(rows){
@@ -2437,7 +2455,7 @@ function composer(){
   }));
   const note = h("p", { class:"type-note", role:"alert", hidden:true, text:"Pick a card type first: Wind, Iceberg or Torn sail." });
   const text = h("input", { class:"text-in", id:"cardText", maxlength:200, placeholder:"What happened?", "aria-label":"Card text", autocomplete:"off" });
-  const anon = h("input", { type:"checkbox", id:"anon" });
+  const anon = h("input", { type:"checkbox", id:"anon" }); anon.checked = !!C.ANON_DEFAULT;
   const form = h("form", { class:"compose" }, seg, note,
     h("div", { class:"compose-row" }, text, h("button", { class:"add-btn", type:"submit", text:"Add" })),
     h("label", { class:"anon" }, anon, " Anonymous"));
@@ -2500,7 +2518,7 @@ function stageStat(p){
 }
 let showMoreProblems = false; // this tab only
 function stageContent(p){
-  if (p === 0) return [...checkinSection(), ...whereWeLeftOff(), ...bottleSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
+  if (p === 0) return [...checkinSection(), ...safetySection(), ...whereWeLeftOff(), ...bottleSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
     h("span", { class:"crew-chip" }, h("span", { class:"dot", style:`background:${x.color}` }), x.id === me.id ? `${x.name} (you)` : x.name)))];
   if (p === 1){
     const mine = S.cards.filter(c => myCards.has(c.id)).reverse();
@@ -2554,6 +2572,30 @@ function checkinSection(){
     h("p", { class:"muted", text:"What weather are you bringing today? Each answer hoists a pennant on the ship. Names are never shown." }),
     btns, word,
     words.length ? h("p", { class:"words muted", text: words.join(" · ") }) : null)];
+}
+/* Safety check (discovery idea 5, Derby & Larsen, Mike Cohn). Off by default, turned on in Tune. */
+function scaleButtons(label, fk, mine, send, words){
+  return h("div", { class:"votebar", role:"group", "aria-label": label }, [1,2,3,4,5].map(n =>
+    h("button", { class:"btn small", type:"button", "data-fk": fk + n, "aria-pressed": String(mine === n), title: words[n - 1], "aria-label": `${n}: ${words[n - 1]}`, text: String(n),
+      onclick: () => send(mine === n ? null : n) })), h("span", { class:"muted", text: mine ? words[mine - 1] : `1 ${words[0]} · 5 ${words[4]}` }));
+}
+const SAFETY_WORDS = ["not safe at all", "a little unsafe", "somewhat safe", "safe", "completely safe"];
+function safetySection(){
+  if (!C.SAFETY_CHECK) return [];
+  const mine = (S.safety || {})[anonId()] || null, avg = avgOf(S.safety);
+  const out = [h("h3", { text:"Safety check" }),
+    h("p", { class:"muted", text:"How safe do you feel to speak openly in this retro today? Anonymous: only the average reaches the facilitator." }),
+    scaleButtons("Safety check", "sf", mine, v => dispatch({ type:"safety", k: anonId(), v }), SAFETY_WORDS)];
+  if (isFac()){
+    if (avg == null) out.push(h("p", { class:"muted", text:`The average shows once ${MIN_ANON} people answered, so nobody can be picked out.` }));
+    else {
+      out.push(h("p", {}, "Average: ", h("b", { text: avg.toFixed(1) }), h("span", { class:"muted", text:" of 5 (only you see this)" })));
+      if (avg < 3) out.push(h("p", { class:"warn", role:"note", text:"Low. Cards anonymous by default and silent writing in Sail help people speak up. Consider spending part of this retro on why." }),
+        C.ANON_DEFAULT ? h("p", { class:"muted", text:"Cards are already anonymous by default." })
+          : h("button", { class:"btn small", type:"button", text:"Make cards anonymous by default", onclick: () => { C.ANON_DEFAULT = true; renderParams(); pushConfig(); } }));
+    }
+  }
+  return out;
 }
 /* Message in a bottle (discovery idea 4): between retros and at the Dock, anyone can drop a card.
    It is anonymous and sealed (nobody can read it) until Sail starts. It adds no speed. */
