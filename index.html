@@ -1348,6 +1348,9 @@ function apply(a, local){
       if (a.pid && !local) announce(`${a.name} has the helm`);
       break;
     }
+    case "nextCaptain": // rotating captain: who facilitates the next retro (shown to everyone)
+      S.nextCaptain = a.name || null; renderStage();
+      break;
     case "safety": case "roti": {
       const key = a.type === "roti" ? "roti" : "safety";
       S[key] ||= {};
@@ -2175,6 +2178,7 @@ function voyageRow(r){
   if (r.starRock) bits.push(`iceberg “${r.starRock}” ${r.rockReturned === true || r.outcome === "returned" ? "came back" : r.rockReturned === false ? "did not come back" : r.outcome === "pending" ? "is checked at the Harbor" : "not checked"}`);
   if (r.votes && (r.votes.yes || r.votes.no)) bits.push(`vote ${r.votes.yes} yes / ${r.votes.no} no`);
   if (!bits.length) bits.push("No star this voyage");
+  if (r.captain) bits.push(`captain ${r.captain}`);
   const d = h("div", { class:"voy-d" });
   bits.forEach((x, i) => { if (i) d.append(" · "); d.append(x); });
   const items = r.actionItems || (r.actions || []).map(text => ({ text, owner: undefined }));
@@ -2378,7 +2382,7 @@ function gotoPhase(p){
 function goNext(){ if (S.phase < 4) gotoPhase(S.phase + 1); else if (!S.landed) land(); else nextRetro(); }
 /* Save the voyage first, then dock. The next retro starts only when the facilitator asks. */
 function land(){
-  const sessions = [...team.sessions, currentSummary()];
+  const sessions = [...team.sessions, { ...currentSummary(), captain: me.name || null }];
   dispatch({ type:"land", sessions, trends: { fixesHeld: fixesHeldTrend(sessions) } });
 }
 
@@ -2541,7 +2545,7 @@ function stageStat(p){
 }
 let showMoreProblems = false; // this tab only
 function stageContent(p){
-  if (p === 0) return [...checkinSection(), ...safetySection(), ...whereWeLeftOff(), ...bottleSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
+  if (p === 0) return [S.captain ? h("p", { class:"muted" }, "⎈ Captain this retro: ", h("b", { text: S.captain })) : null, ...checkinSection(), ...safetySection(), ...whereWeLeftOff(), ...bottleSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
     h("span", { class:"crew-chip" }, h("span", { class:"dot", style:`background:${x.color}` }), x.id === me.id ? `${x.name} (you)` : x.name)))];
   if (p === 1){
     const mine = S.cards.filter(c => myCards.has(c.id)).reverse();
@@ -2573,7 +2577,7 @@ function stageContent(p){
   if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }),
     acts.length ? h("h3", { class:"col-h", text:"★ Action items" }) : null,
     acts.length ? h("p", { class:"muted", text:"Owners can open this room any day before the next retro and mark their action done." }) : null,
-    copyActs, acts.length ? actList : null, ...nextStarSection(), ...bottleSection()];
+    copyActs, acts.length ? actList : null, ...nextStarSection(), ...captainSection(), ...bottleSection()];
   return [...(S.star ? starCheckSection("harbor") : []), ...rotiSection(), h("h3", { class:"col-h", text:"★ Action items" }),
     copyActs,
     noOwner ? h("p", { class:"warn", role:"note", text:`⚠ ${plural(noOwner, "action item")} ${noOwner === 1 ? "has" : "have"} no owner. ${isFac() ? "Use Edit to pick one." : "Unowned actions rarely get done."}` }) : null,
@@ -2595,6 +2599,31 @@ function checkinSection(){
     h("p", { class:"muted", text:"What weather are you bringing today? Each answer hoists a pennant on the ship. Names are never shown." }),
     btns, word,
     words.length ? h("p", { class:"words muted", text: words.join(" · ") }) : null)];
+}
+/* Rotating captain (discovery idea 8). After Save, the facilitator picks who runs the next retro:
+   the app suggests whoever has captained least, and copies the facilitator link to hand over. */
+function captainCounts(){ const n = {}; for (const v of team.sessions) if (v.captain) n[v.captain.toLowerCase()] = (n[v.captain.toLowerCase()] || 0) + 1; return n; }
+function suggestCaptain(){
+  const n = captainCounts(), cur = S.nextCaptain;
+  const crew = people().filter(p => p.name && p.id !== me.id && p.name !== cur);
+  if (!crew.length) return;
+  const least = Math.min(...crew.map(p => n[p.name.toLowerCase()] || 0));
+  dispatch({ type:"nextCaptain", name: pick(crew.filter(p => (n[p.name.toLowerCase()] || 0) === least)).name });
+}
+function captainSection(){
+  const nc = S.nextCaptain;
+  if (!isFac()) return nc ? [h("h3", { text:"Next captain" }), h("p", {}, "⎈ ", h("b", { text: nc === me.name ? "You" : nc }), " will run the next retro.")] : [];
+  const out = [h("h3", { text:"Next captain (optional)" }),
+    h("p", { class:"muted", text:"Running the retro in turns spreads ownership. The suggestion is whoever has captained least." })];
+  const row = h("div", { class:"votebar" },
+    h("button", { class:"btn small", type:"button", text: nc ? "Suggest someone else" : "Suggest a captain", onclick: suggestCaptain }),
+    nc ? h("button", { class:"btn small ghost", type:"button", text:"Keep me", onclick: () => dispatch({ type:"nextCaptain", name: null }) }) : null);
+  out.push(row);
+  if (nc){
+    out.push(h("p", {}, "⎈ ", h("b", { text: nc }), " runs the next retro."),
+      copyButton(() => `${nc}, you're the captain of our next retro. This link opens it as facilitator, so keep it private: ${facLink()}`, `Copy captain's link for ${nc}`));
+  }
+  return out;
 }
 /* Worth the voyage? (discovery idea 7: Derby & Larsen's Return on Time Invested). Harbor, before Save. */
 const ROTI_WORDS = ["a waste of time", "not really worth it", "worth it", "a good use of time", "very worth it"];
@@ -2900,6 +2929,7 @@ function nextRetro(){
   const star = ns.text || (ns.rock ? `“${ns.rock}” stays gone` : "");
   const prevActions = S.cards.filter(c => c.scraped).map(c => ({ id: c.id, text: c.action || c.text, problem: c.text, owner: c.owner || null, due: c.due || null, done: c.done ? true : null }));
   const session = newSession({ ship: nextShipName(S.ship), star, starRock: ns.rock || null, prevActions });
+  if (S.nextCaptain) session.captain = S.nextCaptain;
   const sessions = S.landed ? team.sessions : [...team.sessions, summary]; // already saved when the ship docked
   dispatch({ type:"session.next", sessions, session, trends: { fixesHeld: fixesHeldTrend(sessions) } });
 }
