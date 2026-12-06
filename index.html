@@ -73,13 +73,16 @@ body:not(.aboard) #speedo,body:not(.aboard) #speedHidden,body.in-dock #speedo,bo
 .sea-line .sea-word{font-family:Caveat,'Segoe Print','Bradley Hand',cursive;font-size:18px;line-height:1;text-decoration:none;color:#f5ead6}
 .sea-line .sea-glyph{width:22px;height:11px}
 /* Dock: ship name and timing on one row */
-.ship-row details.timing{margin-left:auto;font-size:14px}
+.ship-row details.timing{margin-left:auto;font-size:14px;border-bottom:0;padding:0}
 .ship-row details.timing summary{cursor:pointer;color:var(--ui-muted);list-style:none;display:inline-block}
 .ship-row details.timing summary::-webkit-details-marker{display:none}
 .ship-row details.timing summary::after{content:" ▾"}
 .ship-row details.timing[open] summary::after{content:" ▴"}
-.ship-row details.timing .plan-grid{position:absolute;margin-top:6px;padding:10px 12px;background:var(--ui-bg-solid);border:1px solid var(--ui-line);border-radius:var(--radius);z-index:5;min-width:280px;right:18px}
-.ship-row{position:relative}
+/* open timing sits in the flow under the ship name, so it pushes the crew list down instead of covering it (Lis 2026-12-06) */
+#stage .ship-row{flex-wrap:wrap;justify-content:flex-start}
+.ship-row details.timing summary::before{content:none}
+.ship-row details.timing[open]{flex-basis:100%;text-align:right}
+.ship-row details.timing .plan-grid{margin-top:8px;padding:10px 12px;text-align:left;background:rgba(255,255,255,.04);border:1px solid var(--ui-line);border-radius:var(--radius)}
 details.more-problems{margin-top:6px}
 details.more-problems summary{cursor:pointer;color:var(--ui-muted);font-size:13.5px;padding:4px 2px}
 /* Navigate and Set course, expanded: the sea becomes a slim strip (the ship stays in view) and the cards get the rest
@@ -191,6 +194,7 @@ body.is-fac .step:hover{color:var(--ui-text)}
 .seg.big label{position:relative}
 .seg.big .type-tip{position:absolute;top:6px;right:6px}
 .seg.big .type-tip::after{top:calc(100% + 6px);right:-6px;left:auto;width:240px;font-weight:400}
+.seg.big label[for=ct-wind] .type-tip::after{left:-6px;right:auto} /* Wind is the leftmost: open its tip to the right so the box never cuts it off (Lis 2026-12-06) */
 .type-note{margin:0;font-size:13.5px;color:var(--star)}
 .type-ico{display:block;flex:none}
 ul.tour-list li.tour-type{list-style:none;margin-left:-20px;display:grid;grid-template-columns:20px 1fr;column-gap:10px;align-items:baseline}
