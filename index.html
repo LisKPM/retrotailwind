@@ -621,6 +621,7 @@ ul.checklist li.done .tick{background:var(--wind);color:#0b1a2c;border-color:tra
   <div class="panel-body">
     <div class="tune-actions">
       <button class="btn small" id="simBtn" aria-pressed="false" data-tip="Adds fake people who write cards and vote, so you can try the app alone. Press again to stop.">Simulate team</button>
+      <button class="btn small" id="simPause" hidden aria-pressed="false" data-tip="Freezes the fake team so you can talk. Press again to carry on.">Pause</button>
       <button class="btn small" id="silentBtn" data-tip="Starts the silent writing timer for everyone. Names on new cards stay hidden until it ends.">Start silent writing</button>
       <button class="btn small" id="exampleBtn" data-tip="Fills the board with sample cards for a demo. Replaces the cards already there.">Load example cards</button>
       <button class="btn small" id="clearBtn" data-tip="Removes every card in this retro, for everyone. It can't be undone.">Clear cards</button>
@@ -770,7 +771,7 @@ async function sha(s){
    The facilitator's values are shared with the whole room.
    ================================================================ */
 const DEFAULTS = {
-  CONFIG_V: 4,
+  CONFIG_V: 5,
   BASE_DRIFT: 1, MAX_SPEED: 14,
   W_VOICES: 0.6, W_VOTES: 0.4, W_ACTIONS: 0,
   VOICE_1: 0.6, VOICE_2: 0.25, VOICE_3: 0.15,
@@ -779,7 +780,7 @@ const DEFAULTS = {
   TAU: 2.5, MAX_ACCEL: 2.5,
   VOTES_PER_PERSON: 5, MAX_VOTES_PER_CARD: 3, SILENT_TIMER_MIN: 3, SHOW_SPEEDOMETER: true,
   MAX_EFFECTS: 4, MAX_BARNACLE_SPRITES: 12, MAX_ROCK_SPRITES: 5, TOAST_MERGE_MS: 2000, HISTORY_MINUTES: 10, SCENE_SPEED_SCALE: 14,
-  SIM_PEOPLE: 20, SIM_ACTIONS_PER_MIN: 40, SIM_ANON_RATE: 0.15, SIM_QUIET_RATE: 0.15,
+  SIM_PEOPLE: 8, SIM_ACTIONS_PER_MIN: 10, SIM_ANON_RATE: 0.15, SIM_QUIET_RATE: 0.15,
   SAIL_MIN: 7, NAV_MIN: 5, COURSE_MIN: 10, HARBOR_MIN: 5
 };
 /* Tune shows only retro rules and demo tools (Lis, 2026-11-18). The speed and sea
@@ -791,8 +792,8 @@ const PARAMS = [
   ["SILENT_TIMER_MIN","Silent writing (min)",.5,15,.5,"Length of the silent writing timer in Sail. Names on new cards stay hidden until it ends, so quieter people write without pressure. 3 to 5 minutes is typical."],
   ["SHOW_SPEEDOMETER","Show speedometer","bool",0,0,"Untick to hide the speedometer for everyone, for example with a new team that might read it as a score. Speed is still saved in the Logbook."],
   ["Demo (fake data)"],
-  ["SIM_PEOPLE","Simulated people",1,40,1,"Demo only. How many fake people join when you press Simulate team."],
-  ["SIM_ACTIONS_PER_MIN","Actions per minute",5,300,5,"Demo only. How fast the fake people add cards, vote and own actions. Higher makes a busier demo."],
+  ["SIM_PEOPLE","Simulated people",1,40,1,"Demo only. How many fake people join when you press Simulate team. They arrive one by one, a few seconds apart."],
+  ["SIM_ACTIONS_PER_MIN","Actions per minute",2,300,1,"Demo only. How many cards or votes the whole fake team adds per minute. 10 is a calm, real retro pace."],
   ["SIM_ANON_RATE","Anonymous card rate",0,1,.05,"Demo only. Share of fake cards posted anonymously. 0.15 is about 1 in 7."],
   ["SIM_QUIET_RATE","Quiet people",0,1,.05,"Demo only. Share of fake people who add no cards and few votes, to see how speed reacts to a quiet crew."],
 ];
@@ -809,6 +810,8 @@ function loadConfig(cfg){
   if ((c.CONFIG_V || 0) < 3) ["W_VOICES","W_VOTES","W_ACTIONS","RETURN_CAP"].forEach(k => delete c[k]);
   // v4: Sail 60 / Navigate 40. Action items no longer add speed: speed is participation only
   if ((c.CONFIG_V || 0) < 4) ["W_VOICES","W_VOTES","W_ACTIONS"].forEach(k => delete c[k]);
+  // v5: calm demo pace (Lis, 2026-12-06): 8 people, about one card or vote every 6 seconds
+  if ((c.CONFIG_V || 0) < 5) ["SIM_PEOPLE","SIM_ACTIONS_PER_MIN"].forEach(k => delete c[k]);
   for (const k of OLD_SPEED_KEYS) if (!(k in DEFAULTS)) delete c[k];
   for (const k of Object.keys(c)) if (!TUNABLE.has(k)) delete c[k]; // locked: always the defaults
   return {...DEFAULTS, ...c, CONFIG_V: DEFAULTS.CONFIG_V};
@@ -1263,6 +1266,7 @@ function apply(a, local){
       break;
     case "action.set": {
       const c = byId(a.cardId); if (!c || c.type === "wind" || !a.text) return;
+      if (!c.scraped && S.cards.filter(x => x.scraped).length >= MAX_ACTIONS) return; // 5 actions per retro at most
       const fresh = !c.scraped, newOwner = a.owner && a.owner !== c.owner;
       c.scraped = true; c.action = a.text; c.owner = a.owner || null;
       recompute(); renderBarnacles(); renderRocks(); renderStars(); renderStage();
@@ -1348,7 +1352,7 @@ function apply(a, local){
       C = loadConfig(a.config); team.config = C;
       if (!local) renderParams();
       recompute(); renderStage(); renderBarnacles(); renderRocks(); applySpeedoVisibility();
-      if (!local && simTimer) ensureSims(C.SIM_PEOPLE);
+      if (simTimer){ if (sims.length > C.SIM_PEOPLE) ensureSims(C.SIM_PEOPLE); else simJoin(); }
       break;
     case "cards.replace":
       S.cards = a.cards; S.peakEnergy = 0; rebuildCards();
@@ -2175,7 +2179,21 @@ let builtPhase = null, composeType = null; // Lis 2026-11-20: nothing preselecte
    has no action item with an owner. Owned actions melt icebergs and patch sails, clearing the way. */
 // Lis 2026-11-20: Harbor lock OFF for now. Set to true to block Harbor again until every voted problem has an action + owner.
 const HARBOR_LOCK = false;
-const needsAction = (s = S) => problems(s.cards).filter(c => totalVotes(c) > 0 && !(c.scraped && c.owner));
+/* A real retro commits to a few actions (Lis, 2026-12-06): at most MAX_ACTIONS per retro.
+   Set course lists returning icebergs first, then the most voted problems, until the actions
+   already written plus the listed problems reach MAX_ACTIONS. Only those need an action before Harbor.
+   Icebergs and torn sails are unchanged: votes grow them, an owned action clears or patches them. */
+const MAX_ACTIONS = 5;
+function courseLists(s = S){
+  const open = problems(s.cards).filter(c => !c.scraped), byVotes = (a, b) => totalVotes(b) - totalVotes(a);
+  const back = open.filter(c => c.returned).sort(byVotes);
+  const rest = open.filter(c => !c.returned).sort(byVotes);
+  const ranked = [...back, ...rest.filter(c => totalVotes(c) > 0)];
+  const room = Math.max(0, MAX_ACTIONS - s.cards.filter(c => c.scraped).length);
+  return { top: ranked.slice(0, room), more: [...ranked.slice(room), ...rest.filter(c => !totalVotes(c))] };
+}
+const needsAction = (s = S) => [...courseLists(s).top.filter(c => totalVotes(c) > 0),
+  ...problems(s.cards).filter(c => c.scraped && !c.owner && totalVotes(c) > 0)];
 function gotoPhase(p){ if (HARBOR_LOCK && p === 4 && S.phase < 4 && needsAction().length) return; dispatch({ type:"phase", phase: p, startedAt: Date.now(), minutes: stepMin(p), ...(p === 4 ? { energy: S.peakEnergy || 0 } : {}) }); }
 function goNext(){ if (S.phase < 4) gotoPhase(S.phase + 1); else if (!S.landed) land(); else nextRetro(); }
 /* Save the voyage first, then dock. The next retro starts only when the facilitator asks. */
@@ -2360,17 +2378,13 @@ function stageContent(p){
   const actList = acts.length ? h("ul", { class:"cards" }, acts.map(c => tile(c, p === 3 ? "owner" : "action"))) : h("p", { class:"muted", text: p === 3 ? "None yet" : "No action items this time" });
   const noOwner = acts.filter(c => !c.owner).length;
   if (p === 3){
-    // Returning rocks always come first (all of them), then the most voted problems up to TOP_N
-    const open = problems(S.cards).filter(c => !c.scraped), byVotes = (a, b) => totalVotes(b) - totalVotes(a);
-    const back = open.filter(c => c.returned).sort(byVotes);
-    // Every voted problem is listed (each needs an action before Harbor), then unvoted ones up to TOP_N
-    const rest = open.filter(c => !c.returned).sort(byVotes), voted = rest.filter(c => totalVotes(c) > 0);
-    const top = [...back, ...voted], more = rest.filter(c => !totalVotes(c));
-    const fold = more.length && isFac() ? h("details", { class:"more-problems" }, h("summary", { text:`Show ${plural(more.length, "more problem")} without votes` }), h("ul", { class:"cards" }, more.map(c => tile(c, "course")))) : null;
+    // Top problems only, so the retro ends with MAX_ACTIONS actions or fewer; the rest fold away
+    const { top, more } = courseLists();
+    const fold = more.length && isFac() ? h("details", { class:"more-problems" }, h("summary", { text:`Show ${plural(more.length, "more problem")} outside the top ${MAX_ACTIONS}` }), h("ul", { class:"cards" }, more.map(c => tile(c, "course")))) : null;
     if (fold){ fold.open = showMoreProblems; fold.ontoggle = () => { showMoreProblems = fold.open; }; }
     return [
-      top.length || fold ? h("section", {}, h("h3", { class:"col-h", text:"Voted problems" }), top.length ? h("ul", { class:"cards" }, top.map(c => tile(c, "course"))) : null, fold) : null,
-      h("section", {}, h("h3", { class:"col-h", text:"★ Action items" }), actList)
+      top.length || fold ? h("section", {}, h("h3", { class:"col-h", text: top.length ? `Top ${MAX_ACTIONS} problems` : "Other problems" }), top.length ? h("ul", { class:"cards" }, top.map(c => tile(c, "course"))) : null, fold) : null,
+      h("section", {}, h("h3", { class:"col-h" }, "★ Action items ", h("span", { class:"count-pill", text:`${acts.length} of ${MAX_ACTIONS}` })), actList)
     ];
   }
   if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }), ...nextStarSection()];
@@ -2423,7 +2437,7 @@ function tile(c, mode){
       isFac() && mode === "vote" ? h("button", { class:"btn small ghost", type:"button", "data-fk":"u" + k.id, "aria-label":`Take out: ${k.text}`, text:"Take out",
         onclick: () => dispatch({ type:"ungroup", cardId: c.id, childId: k.id }) }) : null))));
   }
-  if (mode === "vote" && isFac() && !c.scraped) dragMerge(li, c);
+  if ((mode === "vote" || mode === "course") && isFac() && !c.scraped) dragMerge(li, c, mode === "course");
   if (c.returned && S.phase >= 2){
     li.append(h("div", { class:"back-row" },
       h("span", { class:"badge bad inline", text: returnedLabel(c.returned) }),
@@ -2449,7 +2463,7 @@ function tile(c, mode){
       onclick: () => { editId = c.id; delete drafts[c.id]; renderStage(); } }));
   } else {
     meta.append(h("span", { text: plural(total, "vote") }));
-    if (isFac()){ li.append(meta, actionForm(c)); return li; }
+    if (isFac() && S.cards.filter(x => x.scraped).length < MAX_ACTIONS){ li.append(meta, actionForm(c)); return li; }
   }
   li.append(meta);
   return li;
@@ -2463,12 +2477,16 @@ stage.addEventListener("dragover", e => {
   if (e.clientY > r.bottom - edge) body.scrollTop += Math.ceil((e.clientY - (r.bottom - edge)) / 3);
   else if (e.clientY < r.top + edge) body.scrollTop -= Math.ceil(((r.top + edge) - e.clientY) / 3);
 });
+let lastDown = null; document.addEventListener("pointerdown", e => { lastDown = e.target; }, true);
 let dragId = null, renameId = null; // this tab only: card being dragged, merged card being renamed
-function dragMerge(li, c){
+function dragMerge(li, c, gripOnly){
+  const grip = h("span", { class:"grip", "aria-hidden":"true", text:"⠿" });
+  li.prepend(grip);
   li.draggable = true;
-  li.title = "Drag onto a matching card to merge, or onto another column to move it";
-  li.prepend(h("span", { class:"grip", "aria-hidden":"true", text:"⠿" }));
+  if (gripOnly) grip.title = "Drag onto a duplicate to merge"; // Set course: the card holds text boxes, so only the grip starts a drag
+  else li.title = "Drag onto a matching card to merge, or onto another column to move it";
   li.addEventListener("dragstart", e => {
+    if (gripOnly && !(lastDown && lastDown.closest && lastDown.closest(".grip"))){ e.preventDefault(); return; }
     dragId = c.id; li.classList.add("drag-src");
     try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.id); } catch {}
   });
@@ -2641,7 +2659,8 @@ function stepHint(p){
   const text = p === 0 && !S.star ? "Name the ship, then check in as the crew comes aboard."
     : p === 4 && !S.star ? "Check the action items, then save the voyage. The next star comes after."
     : PHASES[p].hint;
-  return h("p", { class:"step-hint", text: p === 2 && isFac() ? text + " Drag a card onto a duplicate to merge them, or onto another column if it landed in the wrong one." : text });
+  return h("p", { class:"step-hint", text: p === 2 && isFac() ? text + " Drag a card onto a duplicate to merge them, or onto another column if it landed in the wrong one."
+    : p === 3 && isFac() ? text + ` Up to ${MAX_ACTIONS} actions. Drag a problem by its ⠿ onto a duplicate to merge them.` : text });
 }
 
 /* ================================================================
@@ -2652,7 +2671,14 @@ const TEXTS = {
   rock: ["Prod outage on Tuesday","Requirements changed mid-sprint","Staging was down 2 days","Blocked on API keys from vendor","Release slipped","Flaky e2e tests blocked merges"],
   barnacle: ["PR descriptions too thin","Too many meetings Thursday","Tickets missing acceptance criteria","Slow feedback from QA","Forgot to update the board","Onboarding doc is stale","Retro actions not followed up","Estimates were optimistic"]
 };
-let simTimer = null;
+let simTimer = null, simPaused = false, simJoinTimer = null;
+/* People board one by one, a few seconds apart, like a real room filling up */
+function simJoin(){
+  clearTimeout(simJoinTimer); simJoinTimer = null;
+  if (!simTimer) return;
+  if (!simPaused && sims.length < C.SIM_PEOPLE) ensureSims(sims.length + 1);
+  if (sims.length < C.SIM_PEOPLE) simJoinTimer = setTimeout(simJoin, 2500 + Math.random() * 2500);
+}
 function ensureSims(n){
   while (sims.length < n){
     const i = sims.length;
@@ -2704,14 +2730,21 @@ function simStep(){
 }
 function scheduleSim(){
   const base = 60000 / C.SIM_ACTIONS_PER_MIN;
-  simTimer = setTimeout(() => { simStep(); scheduleSim(); }, base * (.3 + Math.random()*1.4));
+  simTimer = setTimeout(() => { if (!simPaused) simStep(); scheduleSim(); }, base * (.7 + Math.random()*.6));
 }
 function toggleSim(){
   const on = !simTimer;
   $("simBtn").setAttribute("aria-pressed", on);
   $("simBtn").textContent = on ? "Stop simulation" : "Simulate team";
-  if (on){ ensureSims(C.SIM_PEOPLE); scheduleSim(); if (S.phase === 0) plainToast(S.star ? "Simulated people vote on the star now, add cards in Sail and vote in Navigate" : "Simulated people add cards in Sail and vote in Navigate"); }
-  else { clearTimeout(simTimer); simTimer = null; ensureSims(0); simPlan.clear(); }
+  simPaused = false; setSimPause(false);
+  $("simPause").hidden = !on;
+  if (on){ ensureSims(Math.min(1, C.SIM_PEOPLE)); scheduleSim(); simJoinTimer = setTimeout(simJoin, 1500); if (S.phase === 0) plainToast(S.star ? "Simulated people vote on the star now, add cards in Sail and vote in Navigate" : "Simulated people add cards in Sail and vote in Navigate"); }
+  else { clearTimeout(simTimer); clearTimeout(simJoinTimer); simTimer = simJoinTimer = null; ensureSims(0); simPlan.clear(); }
+}
+function setSimPause(p){
+  simPaused = p;
+  $("simPause").setAttribute("aria-pressed", p);
+  $("simPause").textContent = p ? "Resume" : "Pause";
 }
 function loadExample(){
   ensureSims(Math.max(sims.length, 8));
@@ -3107,6 +3140,7 @@ document.addEventListener("keydown", e => {
 
 
 $("simBtn").onclick = toggleSim;
+$("simPause").onclick = () => setSimPause(!simPaused);
 $("silentBtn").onclick = () => dispatch({ type:"silent", until: silentActive() ? 0 : Date.now() + C.SILENT_TIMER_MIN * 60000 });
 $("exampleBtn").onclick = loadExample;
 $("clearBtn").onclick = () => dispatch({ type:"cards.replace", cards: [] });
