@@ -414,6 +414,10 @@ td.warn-c{color:var(--rock)}
 .checkin .wx{display:inline-block;width:10px;height:10px;border-radius:2px 2px 2px 10px;margin-right:6px;vertical-align:middle;background:var(--wx)}
 .checkin .word-in{max-width:220px;margin-top:0}
 .checkin .words{font-size:13.5px;margin:4px 0 0}
+/* Action items that last until the next retro: a due date, Done between retros, copy as text */
+.act-row .due-in{width:150px;padding:6px 8px;border-radius:9px;border:1px solid var(--ui-line);background:rgba(0,0,0,.25);color-scheme:dark}
+.copy-row{display:flex;justify-content:flex-end;margin:4px 0}
+.done-t{color:#5fd28a;font-weight:700}
 ul.matches{margin:4px 0;padding-left:20px;color:var(--ui-text);font-size:13px}
 .center-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 
@@ -978,6 +982,22 @@ function anonId(){ const k = "rtw-anon-" + team.id; let v = sget(k, true); if (!
 /* Check-in weather (Derby & Larsen: everyone says something in the first minutes) */
 const WEATHER = [["sun","Sunny","#ffd36b"],["cloud","Cloudy","#cfd8df"],["rain","Rainy","#7cb6e8"],["storm","Stormy","#9b8fd0"]];
 const MAX_PENNANTS = 16;
+/* Action items: due date text, and "is this my action" by owner name (owners mark their own Done between retros) */
+const dueText = due => due ? "by " + new Date(due + "T12:00").toLocaleDateString(undefined, { day:"numeric", month:"short" }) : "by next retro";
+const isMine = owner => !!owner && !!me.name && owner.trim().toLowerCase() === me.name.trim().toLowerCase();
+function ordersText(list, ship){
+  const lines = list.map(a => `- ${a.text} (${a.owner || "no owner"}, ${dueText(a.due)})${a.done === true ? " [done]" : a.done === false ? " [not done]" : ""}`);
+  return `${ship || "Our retro"}: action items\n${lines.join("\n")}`;
+}
+function copyButton(getText, label = "Copy action items"){
+  const b = h("button", { class:"btn small ghost", type:"button", text: label, title:"Copies the list as plain text, for Slack, Jira or email" });
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(getText()); b.textContent = "Copied ✓"; }
+    catch { b.textContent = "Copy failed"; }
+    setTimeout(() => { b.textContent = label; }, 1800);
+  };
+  return h("div", { class:"copy-row" }, b);
+}
 
 /* ================================================================
    STAR CHECK (pure — becomes lib/star.ts)
@@ -1277,7 +1297,7 @@ function apply(a, local){
     }
     case "prevAction.mark": {
       const x = (S.prevActions || []).find(p => p.id === a.id); if (!x) return;
-      x.done = a.done; renderStage();
+      x.done = a.done; renderStage(); renderBarnacles();
       break;
     }
     case "checkin": {
@@ -1294,9 +1314,14 @@ function apply(a, local){
       const c = byId(a.cardId); if (!c || c.type === "wind" || !a.text) return;
       if (!c.scraped && S.cards.filter(x => x.scraped).length >= C.MAX_ACTIONS) return; // at most C.MAX_ACTIONS actions per retro
       const fresh = !c.scraped, newOwner = a.owner && a.owner !== c.owner;
-      c.scraped = true; c.action = a.text; c.owner = a.owner || null;
+      c.scraped = true; c.action = a.text; c.owner = a.owner || null; c.due = a.due || null;
       recompute(); renderBarnacles(); renderRocks(); renderStars(); renderStage();
       plainToast(fresh ? `★ New action: ${a.text}` : newOwner ? `${a.owner} owns: ${a.text}` : `Action updated: ${a.text}`);
+      break;
+    }
+    case "action.done": { // after Save: the owner or the facilitator ticks an action Done before the next retro
+      const c = byId(a.cardId); if (!c || !c.scraped) return;
+      c.done = a.done ? true : null; renderStage();
       break;
     }
     case "action.remove": {
@@ -1363,7 +1388,7 @@ function apply(a, local){
       recompute();
       if (lastToast) clearTimeout(lastToast.timer);
       $("toasts").replaceChildren(); lastToast = null; // last step's messages go with it
-      renderPhase(); renderStage(); centerMode = null; renderModal();
+      renderPhase(); renderStage(); renderBarnacles(); centerMode = null; renderModal();
       if (!local) announce(`Step ${a.phase + 1}: ${PHASES[a.phase].name}`);
       break;
     case "names":
@@ -1609,6 +1634,12 @@ function renderBarnacles(newId){
   // open rips first, then the patches of owned ones
   const all = S.cards.filter(c => c.type === "barnacle" && !c.returned);
   const active = [...all.filter(isOpenProblem), ...all.filter(c => !isOpenProblem(c))];
+  // Dock: last retro's actions marked Done show as stitched patches before the new retro starts
+  if (S.phase === 0){
+    const done = (S.prevActions || []).filter(x => x.done === true).slice(0, BARN_SLOTS.length);
+    done.forEach((x, i) => { const [px, py] = BARN_SLOTS[i]; patchShape(el("g", { transform:`translate(${px},${py})` }, g), 12); });
+    return;
+  }
   const shown = Math.min(active.length, C.MAX_BARNACLE_SPRITES, BARN_SLOTS.length);
   for (let i=0;i<shown;i++){
     const [x,y] = BARN_SLOTS[i]; const c = active[i];
@@ -2050,7 +2081,7 @@ function currentSummary(){
     rocks: problems(S.cards).flatMap(cardTexts),
     participation: S.phase === 0 ? null : participationOf(),
     actions: S.cards.filter(c => c.scraped).map(c => c.action || c.text),
-    actionItems: S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, problem: c.text, owner: c.owner || null })),
+    actionItems: S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, problem: c.text, owner: c.owner || null, due: c.due || null })),
     health: S.phase === 0 ? null : retroHealth(S, C, people().length),
     weather: Object.values(S.checkins || {}).reduce((t, c) => (t[c.w] = (t[c.w] || 0) + 1, t), {}),
     startedAt: S.startedAt, endedAt: Date.now()
@@ -2447,7 +2478,7 @@ function stageStat(p){
 }
 let showMoreProblems = false; // this tab only
 function stageContent(p){
-  if (p === 0) return [...whereWeLeftOff(), ...checkinSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
+  if (p === 0) return [...checkinSection(), ...whereWeLeftOff(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
     h("span", { class:"crew-chip" }, h("span", { class:"dot", style:`background:${x.color}` }), x.id === me.id ? `${x.name} (you)` : x.name)))];
   if (p === 1){
     const mine = S.cards.filter(c => myCards.has(c.id)).reverse();
@@ -2475,8 +2506,13 @@ function stageContent(p){
       h("section", {}, h("h3", { class:"col-h" }, "★ Action items ", h("span", { class:"count-pill", text:`${acts.length} of ${C.MAX_ACTIONS}` })), actList)
     ];
   }
-  if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }), ...nextStarSection()];
+  const copyActs = acts.length ? copyButton(() => ordersText(S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, owner: c.owner, due: c.due, done: c.done ? true : null })), S.ship)) : null;
+  if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }),
+    acts.length ? h("h3", { class:"col-h", text:"★ Action items" }) : null,
+    acts.length ? h("p", { class:"muted", text:"Owners can open this room any day before the next retro and mark their action done." }) : null,
+    copyActs, acts.length ? actList : null, ...nextStarSection()];
   return [...(S.star ? starCheckSection("harbor") : []), h("h3", { class:"col-h", text:"★ Action items" }),
+    copyActs,
     noOwner ? h("p", { class:"warn", role:"note", text:`⚠ ${plural(noOwner, "action item")} ${noOwner === 1 ? "has" : "have"} no owner. ${isFac() ? "Use Edit to pick one." : "Unowned actions rarely get done."}` }) : null,
     actList];
 }
@@ -2506,9 +2542,9 @@ function whereWeLeftOff(){
 function prevActionsSection(){
   const list = S.prevActions || [];
   if (!list.length) return [];
-  return [h("h3", { text:"Last retro's action items" }), h("ul", { class:"prev" }, list.map(x => h("li", { class:"prev-item" },
-    h("span", { class:"grow" }, x.text, h("span", { class:"muted", text: (x.owner ? ` · ${x.owner}` : " · no owner") + (x.problem && x.problem !== x.text ? ` · for “${x.problem}”` : "") })),
-    isFac()
+  return [h("h3", { text:"Last retro's action items" }), copyButton(() => ordersText(list, S.ship)), h("ul", { class:"prev" }, list.map(x => h("li", { class:"prev-item" },
+    h("span", { class:"grow" }, x.text, h("span", { class:"muted", text: (x.owner ? ` · ${x.owner}` : " · no owner") + ` · ${dueText(x.due)}` + (x.problem && x.problem !== x.text ? ` · for “${x.problem}”` : "") })),
+    isFac() || isMine(x.owner)
       ? h("span", { class:"votebar", role:"group", "aria-label":`Result: ${x.text}` },
           h("button", { class:"btn small", type:"button", "data-fk":"pd" + x.id, "aria-pressed": String(x.done === true), text:"Done",
             onclick: () => dispatch({ type:"prevAction.mark", id: x.id, done: x.done === true ? null : true }) }),
@@ -2566,7 +2602,11 @@ function tile(c, mode){
     if (isFac() && !c.scraped) meta.prepend(moveSelect(c), removeButton(c));
   } else if (isAct){
     if (isFac() && editId === c.id){ li.append(actionForm(c)); return li; }
-    meta.append(c.owner ? h("span", { text:`Owner: ${c.owner}` }) : h("span", { class:"warn-t", text:"⚠ No owner" }));
+    meta.append(c.owner ? h("span", { text:`Owner: ${c.owner}` }) : h("span", { class:"warn-t", text:"⚠ No owner" }), h("span", { class:"muted", text: dueText(c.due) }));
+    if (S.landed && (isFac() || isMine(c.owner)))
+      meta.append(h("button", { class:"btn small", type:"button", "data-fk":"dn" + c.id, "aria-pressed": String(c.done === true), "aria-label":`Done: ${c.action || c.text}`,
+        text: c.done ? "Done ✓" : "Mark done", onclick: () => dispatch({ type:"action.done", cardId: c.id, done: !c.done }) }));
+    else if (c.done) meta.append(h("span", { class:"done-t", text:"Done ✓" }));
     if (isFac()) meta.append(h("button", { class:"btn small", type:"button", "data-fk":"e" + c.id, "aria-label":`Edit action: ${c.action || c.text}`, text:"Edit",
       onclick: () => { editId = c.id; delete drafts[c.id]; renderStage(); } }));
   } else {
@@ -2648,11 +2688,11 @@ function crewNames(){
   if (dl.dataset.k !== names.join("|")){ dl.dataset.k = names.join("|"); dl.replaceChildren(...names.map(n => h("option", { value:n }))); }
 }
 function actionForm(c){
-  const d = drafts[c.id] ||= { text: c.action || "", owner: c.owner || "" };
+  const d = drafts[c.id] ||= { text: c.action || "", owner: c.owner || "", due: c.due || "" };
   const save = () => {
     const text = d.text.trim(); if (!text){ act.focus(); return; }
     delete drafts[c.id]; editId = null;
-    dispatch({ type:"action.set", cardId: c.id, text, owner: d.owner.trim().replace(/\s+/g, " ") || null });
+    dispatch({ type:"action.set", cardId: c.id, text, owner: d.owner.trim().replace(/\s+/g, " ") || null, due: d.due || null });
   };
   const cancel = () => { delete drafts[c.id]; editId = null; renderStage(); };
   const keys = e => { if (e.key === "Enter"){ e.preventDefault(); save(); } else if (e.key === "Escape" && c.scraped){ e.preventDefault(); e.stopPropagation(); cancel(); } };
@@ -2660,9 +2700,11 @@ function actionForm(c){
     placeholder: "★ What will we do?", "aria-label":`Action for: ${c.text}` });
   const own = h("input", { type:"text", class:"own-in", "data-fk":"ao" + c.id, maxlength:40, autocomplete:"off", list:"crewNames", value: d.owner,
     placeholder:"Owner", "aria-label":`Owner of the action for: ${c.text}` });
-  act.oninput = () => { d.text = act.value; }; own.oninput = () => { d.owner = own.value; };
+  const due = h("input", { type:"date", class:"due-in", "data-fk":"ad" + c.id, value: d.due, "aria-label":`Due date for: ${c.text}`,
+    title:"By when? Leave empty for: by the next retro" });
+  act.oninput = () => { d.text = act.value; }; own.oninput = () => { d.owner = own.value; }; due.onchange = () => { d.due = due.value; };
   act.onkeydown = keys; own.onkeydown = keys;
-  return h("div", { class:"act-row" }, act, own,
+  return h("div", { class:"act-row" }, act, own, due,
     h("button", { class:"btn small primary", type:"button", "data-fk":"as" + c.id, text: c.scraped ? "Save" : "Add action", onclick: save }),
     c.scraped ? h("button", { class:"btn small ghost", type:"button", text:"Cancel", onclick: cancel }) : null,
     c.scraped ? h("button", { class:"btn small ghost", type:"button", "aria-label":`Remove the action for: ${c.text}`, text:"Remove action",
@@ -2704,7 +2746,7 @@ function nextRetro(){
   const summary = currentSummary();
   const ns = S.nextStar || {};
   const star = ns.text || (ns.rock ? `“${ns.rock}” stays gone` : "");
-  const prevActions = S.cards.filter(c => c.scraped).map(c => ({ id: c.id, text: c.action || c.text, problem: c.text, owner: c.owner || null, done: null }));
+  const prevActions = S.cards.filter(c => c.scraped).map(c => ({ id: c.id, text: c.action || c.text, problem: c.text, owner: c.owner || null, due: c.due || null, done: c.done ? true : null }));
   const session = newSession({ ship: nextShipName(S.ship), star, starRock: ns.rock || null, prevActions });
   const sessions = S.landed ? team.sessions : [...team.sessions, summary]; // already saved when the ship docked
   dispatch({ type:"session.next", sessions, session, trends: { fixesHeld: fixesHeldTrend(sessions) } });
