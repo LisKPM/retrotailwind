@@ -378,6 +378,12 @@ table.health td{white-space:normal;min-width:84px}
 td.warn-c{color:var(--rock)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:6px 0 12px}
 .stat{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px}
+/* Participation over time (Logbook, facilitator): a calm line chart, team level only */
+.trend{background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px;margin:6px 0 12px}
+.trend svg{width:100%;height:auto;display:block}
+.trend .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0 0;padding:0;list-style:none;font-size:13.5px}
+.trend .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--lc)}
+.trend .legend b{font-weight:700}
 .stat span{display:block;font-size:12px;color:var(--ui-muted)}
 .stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin:2px 0}
 .stat b.bad{color:var(--rock)}
@@ -1073,7 +1079,7 @@ function retroHealth(s, cfg = C, roomNow = 0){
     present, added,
     voices: present ? added / present : null,
     balance: cardsCounted ? Math.max(...counts) / cardsCounted : null,
-    votesCast, votesAvail: present * cfg.VOTES_PER_PERSON,
+    votesCast, votesAvail: present * cfg.VOTES_PER_PERSON, voters: votersOf(s.cards),
     actionsCreated: acts.length, actionsOwned: acts.filter(c => c.owner).length,
     prevDone: done.length, prevTotal: prev.length,
     held: done.filter(a => !probs.some(c => cardTexts(c).some(t => similar(t, a.problem || a.text)))).length,
@@ -2076,6 +2082,7 @@ function logbookSection(includeCurrent, noHeading){
   if (!rows.length) return [h("h3", { text:"Logbook" }), h("p", { class:"muted", text:"No past voyages yet. They appear here after each Harbor." })];
   return [
     noHeading ? null : h("h3", { text:"Logbook" }),
+    ...(isFac() ? trendSection(team.sessions) : []),
     ...(isFac() ? healthSection(rows) : []),
     h("h3", { text:"Voyages" }),
     h("div", {}, rows.slice().reverse().map(voyageRow))
@@ -2098,6 +2105,50 @@ function voyageRow(r){
       ? h("ul", { class:"actions", "aria-label":"Action items" }, items.map(a => h("li", {}, a.text,
           h("span", { class:"muted", text: a.owner ? ` · ${a.owner}` : a.owner === null ? " · no owner" : " · owner —" }))))
       : h("div", { class:"voy-d", text:"No action items" }));
+}
+/* Participation over time (discovery idea 2). Facilitator only, saved voyages only (never live),
+   team level only: shares of the crew, never names, never "N of M". Up to the last 10 voyages. */
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+const TREND_SERIES = [
+  { key:"wrote", label:"Wrote a card", color:"var(--wind)", val: h => h.present ? h.added / h.present : null },
+  { key:"voted", label:"Voted", color:"#9fb8ff", val: h => h.present && h.voters != null ? h.voters / h.present : null },
+  { key:"done", label:"Last retro's actions done", color:"var(--star)", val: h => h.prevTotal ? h.prevDone / h.prevTotal : null },
+];
+function trendWord(vals){
+  const v = vals.filter(x => x != null); if (v.length < 2) return "";
+  const last = v[v.length - 1], prev = v.slice(-4, -1), avg = prev.reduce((a, b) => a + b, 0) / prev.length;
+  return last - avg > .05 ? "rising" : avg - last > .05 ? "falling" : "steady";
+}
+function trendChart(rows, series, { min = 0, max = 1, fmt = x => Math.round(x * 100) + "%" } = {}){
+  const W = 560, H = 170, L = 48, R = 40, T = 12, B = 34, n = rows.length;
+  const X = i => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1)), Y = v => T + (1 - (v - min) / (max - min)) * (H - T - B);
+  let g = "";
+  [min, (min + max) / 2, max].forEach(v => { g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.12)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#a9b8cc">${esc(fmt(v))}</text>`; });
+  rows.forEach((r, i) => { const name = (r.ship || "Unnamed").slice(0, 12); g += `<text x="${X(i)}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#a9b8cc">${esc(name)}</text>`; });
+  for (const s of series){
+    const pts = rows.map((r, i) => { const v = r.health ? s.val(r.health) : null; return v == null ? null : [X(i), Y(clamp(v, min, max))]; });
+    let d = "", pen = false;
+    pts.forEach(p => { if (!p){ pen = false; return; } d += (pen ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); pen = true; });
+    if (d) g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    pts.forEach(p => { if (p) g += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${s.color}"/>`; });
+  }
+  const box = h("div", { class:"chart" });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.map(s => s.label).join(", "))} per voyage">${g}</svg>`;
+  return box;
+}
+function trendLegend(rows, series){
+  return h("ul", { class:"legend" }, series.map(s => {
+    const w = trendWord(rows.map(r => r.health ? s.val(r.health) : null));
+    return h("li", { style:`--lc:${s.color}` }, h("i"), s.label, w ? h("span", { class:"muted" }, " · ", h("b", { text: w })) : null);
+  }));
+}
+function trendSection(sessions){
+  const rows = sessions.filter(r => r.health).slice(-10);
+  const head = [h("h3", { text:"Participation over time" })];
+  if (rows.length < 2) return [...head, h("p", { class:"muted", text:"The trend appears after two saved voyages. Only you see it." })];
+  return [...head,
+    h("p", { class:"muted", text:"Only you see this. Shares of the crew per saved voyage, never names. Rising, steady or falling compares the last voyage with the three before it." }),
+    h("div", { class:"trend" }, trendChart(rows, TREND_SERIES), trendLegend(rows, TREND_SERIES))];
 }
 /* Facilitator only: passive retro health, last 5 voyages side by side. Never one score. */
 function healthSection(rows){
