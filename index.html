@@ -1262,6 +1262,7 @@ function apply(a, local){
       break;
     case "action.set": {
       const c = byId(a.cardId); if (!c || c.type === "wind" || !a.text) return;
+      if (!c.scraped && S.cards.filter(x => x.scraped).length >= MAX_ACTIONS) return; // 5 actions per retro at most
       const fresh = !c.scraped, newOwner = a.owner && a.owner !== c.owner;
       c.scraped = true; c.action = a.text; c.owner = a.owner || null;
       recompute(); renderBarnacles(); renderRocks(); renderStars(); renderStage();
@@ -2174,7 +2175,21 @@ let builtPhase = null, composeType = null; // Lis 2026-11-20: nothing preselecte
    has no action item with an owner. Owned actions melt icebergs and patch sails, clearing the way. */
 // Lis 2026-11-20: Harbor lock OFF for now. Set to true to block Harbor again until every voted problem has an action + owner.
 const HARBOR_LOCK = false;
-const needsAction = (s = S) => problems(s.cards).filter(c => totalVotes(c) > 0 && !(c.scraped && c.owner));
+/* A real retro commits to a few actions (Lis, 2026-12-06): at most MAX_ACTIONS per retro.
+   Set course lists returning icebergs first, then the most voted problems, until the actions
+   already written plus the listed problems reach MAX_ACTIONS. Only those need an action before Harbor.
+   Icebergs and torn sails are unchanged: votes grow them, an owned action clears or patches them. */
+const MAX_ACTIONS = 5;
+function courseLists(s = S){
+  const open = problems(s.cards).filter(c => !c.scraped), byVotes = (a, b) => totalVotes(b) - totalVotes(a);
+  const back = open.filter(c => c.returned).sort(byVotes);
+  const rest = open.filter(c => !c.returned).sort(byVotes);
+  const ranked = [...back, ...rest.filter(c => totalVotes(c) > 0)];
+  const room = Math.max(0, MAX_ACTIONS - s.cards.filter(c => c.scraped).length);
+  return { top: ranked.slice(0, room), more: [...ranked.slice(room), ...rest.filter(c => !totalVotes(c))] };
+}
+const needsAction = (s = S) => [...courseLists(s).top.filter(c => totalVotes(c) > 0),
+  ...problems(s.cards).filter(c => c.scraped && !c.owner && totalVotes(c) > 0)];
 function gotoPhase(p){ if (HARBOR_LOCK && p === 4 && S.phase < 4 && needsAction().length) return; dispatch({ type:"phase", phase: p, startedAt: Date.now(), minutes: stepMin(p), ...(p === 4 ? { energy: S.peakEnergy || 0 } : {}) }); }
 function goNext(){ if (S.phase < 4) gotoPhase(S.phase + 1); else if (!S.landed) land(); else nextRetro(); }
 /* Save the voyage first, then dock. The next retro starts only when the facilitator asks. */
@@ -2359,17 +2374,13 @@ function stageContent(p){
   const actList = acts.length ? h("ul", { class:"cards" }, acts.map(c => tile(c, p === 3 ? "owner" : "action"))) : h("p", { class:"muted", text: p === 3 ? "None yet" : "No action items this time" });
   const noOwner = acts.filter(c => !c.owner).length;
   if (p === 3){
-    // Returning rocks always come first (all of them), then the most voted problems up to TOP_N
-    const open = problems(S.cards).filter(c => !c.scraped), byVotes = (a, b) => totalVotes(b) - totalVotes(a);
-    const back = open.filter(c => c.returned).sort(byVotes);
-    // Every voted problem is listed (each needs an action before Harbor), then unvoted ones up to TOP_N
-    const rest = open.filter(c => !c.returned).sort(byVotes), voted = rest.filter(c => totalVotes(c) > 0);
-    const top = [...back, ...voted], more = rest.filter(c => !totalVotes(c));
-    const fold = more.length && isFac() ? h("details", { class:"more-problems" }, h("summary", { text:`Show ${plural(more.length, "more problem")} without votes` }), h("ul", { class:"cards" }, more.map(c => tile(c, "course")))) : null;
+    // Top problems only, so the retro ends with MAX_ACTIONS actions or fewer; the rest fold away
+    const { top, more } = courseLists();
+    const fold = more.length && isFac() ? h("details", { class:"more-problems" }, h("summary", { text:`Show ${plural(more.length, "more problem")} outside the top ${MAX_ACTIONS}` }), h("ul", { class:"cards" }, more.map(c => tile(c, "course")))) : null;
     if (fold){ fold.open = showMoreProblems; fold.ontoggle = () => { showMoreProblems = fold.open; }; }
     return [
-      top.length || fold ? h("section", {}, h("h3", { class:"col-h", text:"Voted problems" }), top.length ? h("ul", { class:"cards" }, top.map(c => tile(c, "course"))) : null, fold) : null,
-      h("section", {}, h("h3", { class:"col-h", text:"★ Action items" }), actList)
+      top.length || fold ? h("section", {}, h("h3", { class:"col-h", text: top.length ? `Top ${MAX_ACTIONS} problems` : "Other problems" }), top.length ? h("ul", { class:"cards" }, top.map(c => tile(c, "course"))) : null, fold) : null,
+      h("section", {}, h("h3", { class:"col-h" }, "★ Action items ", h("span", { class:"count-pill", text:`${acts.length} of ${MAX_ACTIONS}` })), actList)
     ];
   }
   if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }), ...nextStarSection()];
@@ -2422,7 +2433,7 @@ function tile(c, mode){
       isFac() && mode === "vote" ? h("button", { class:"btn small ghost", type:"button", "data-fk":"u" + k.id, "aria-label":`Take out: ${k.text}`, text:"Take out",
         onclick: () => dispatch({ type:"ungroup", cardId: c.id, childId: k.id }) }) : null))));
   }
-  if (mode === "vote" && isFac() && !c.scraped) dragMerge(li, c);
+  if ((mode === "vote" || mode === "course") && isFac() && !c.scraped) dragMerge(li, c, mode === "course");
   if (c.returned && S.phase >= 2){
     li.append(h("div", { class:"back-row" },
       h("span", { class:"badge bad inline", text: returnedLabel(c.returned) }),
@@ -2448,7 +2459,7 @@ function tile(c, mode){
       onclick: () => { editId = c.id; delete drafts[c.id]; renderStage(); } }));
   } else {
     meta.append(h("span", { text: plural(total, "vote") }));
-    if (isFac()){ li.append(meta, actionForm(c)); return li; }
+    if (isFac() && S.cards.filter(x => x.scraped).length < MAX_ACTIONS){ li.append(meta, actionForm(c)); return li; }
   }
   li.append(meta);
   return li;
@@ -2462,12 +2473,16 @@ stage.addEventListener("dragover", e => {
   if (e.clientY > r.bottom - edge) body.scrollTop += Math.ceil((e.clientY - (r.bottom - edge)) / 3);
   else if (e.clientY < r.top + edge) body.scrollTop -= Math.ceil(((r.top + edge) - e.clientY) / 3);
 });
+let lastDown = null; document.addEventListener("pointerdown", e => { lastDown = e.target; }, true);
 let dragId = null, renameId = null; // this tab only: card being dragged, merged card being renamed
-function dragMerge(li, c){
+function dragMerge(li, c, gripOnly){
+  const grip = h("span", { class:"grip", "aria-hidden":"true", text:"⠿" });
+  li.prepend(grip);
   li.draggable = true;
-  li.title = "Drag onto a matching card to merge, or onto another column to move it";
-  li.prepend(h("span", { class:"grip", "aria-hidden":"true", text:"⠿" }));
+  if (gripOnly) grip.title = "Drag onto a duplicate to merge"; // Set course: the card holds text boxes, so only the grip starts a drag
+  else li.title = "Drag onto a matching card to merge, or onto another column to move it";
   li.addEventListener("dragstart", e => {
+    if (gripOnly && !(lastDown && lastDown.closest && lastDown.closest(".grip"))){ e.preventDefault(); return; }
     dragId = c.id; li.classList.add("drag-src");
     try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.id); } catch {}
   });
@@ -2640,7 +2655,8 @@ function stepHint(p){
   const text = p === 0 && !S.star ? "Name the ship, then check in as the crew comes aboard."
     : p === 4 && !S.star ? "Check the action items, then save the voyage. The next star comes after."
     : PHASES[p].hint;
-  return h("p", { class:"step-hint", text: p === 2 && isFac() ? text + " Drag a card onto a duplicate to merge them, or onto another column if it landed in the wrong one." : text });
+  return h("p", { class:"step-hint", text: p === 2 && isFac() ? text + " Drag a card onto a duplicate to merge them, or onto another column if it landed in the wrong one."
+    : p === 3 && isFac() ? text + ` Up to ${MAX_ACTIONS} actions. Drag a problem by its ⠿ onto a duplicate to merge them.` : text });
 }
 
 /* ================================================================
