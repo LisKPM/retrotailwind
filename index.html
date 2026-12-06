@@ -404,6 +404,10 @@ td.warn-c{color:var(--rock)}
 .rockpick .dot{width:9px;height:9px;border-radius:50%;flex:none}
 .textin{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--ui-line);background:rgba(0,0,0,.25);margin-top:6px}
 .votebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+/* Check-in (Dock): one quiet answer per person, shown without names */
+.checkin .wx{display:inline-block;width:10px;height:10px;border-radius:2px 2px 2px 10px;margin-right:6px;vertical-align:middle;background:var(--wx)}
+.checkin .word-in{max-width:220px;margin-top:0}
+.checkin .words{font-size:13.5px;margin:4px 0 0}
 ul.matches{margin:4px 0;padding-left:20px;color:var(--ui-text);font-size:13px}
 .center-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 
@@ -561,6 +565,8 @@ ul.checklist li.done .tick{background:var(--wind);color:#0b1a2c;border-color:tra
       <path id="flag" fill="#f08a7e"/>
       <g id="squareSails" fill="url(#sailGrad)" stroke="#cfc6b3" stroke-width="2"></g>
       <g id="yards" stroke="#5a4636" stroke-width="5" stroke-linecap="round"></g>
+      <!-- check-in pennants on a line from the bowsprit to the foremast top: one per person, no names -->
+      <g id="pennants"></g>
       <g id="barnacles"></g>
       <!-- hull with a raised stern castle -->
       <path d="M-212,-56 L-150,-52 L-140,-14 L228,-22 Q196,48 122,66 L-150,66 Q-205,34 -212,-56 Z" fill="#b5523f"/>
@@ -961,6 +967,11 @@ function newSession({ ship = "", star = "", starRock = null, prevActions = [] } 
 }
 const byId = id => S.cards.find(c => c.id === id);
 const isFac = () => role === "facilitator";
+/* A per-browser key with no name attached, for answers shown without names (check-in, safety, worth it) */
+function anonId(){ const k = "rtw-anon-" + team.id; let v = sget(k, true); if (!v){ v = rid(9); sset(k, v, true); } return v; } // per tab, like the name
+/* Check-in weather (Derby & Larsen: everyone says something in the first minutes) */
+const WEATHER = [["sun","Sunny","#ffd36b"],["cloud","Cloudy","#cfd8df"],["rain","Rainy","#7cb6e8"],["storm","Stormy","#9b8fd0"]];
+const MAX_PENNANTS = 16;
 
 /* ================================================================
    STAR CHECK (pure — becomes lib/star.ts)
@@ -1263,6 +1274,13 @@ function apply(a, local){
       x.done = a.done; renderStage();
       break;
     }
+    case "checkin": {
+      S.checkins ||= {};
+      if (a.w && WEATHER.some(([k]) => k === a.w)) S.checkins[a.k] = { w: a.w, word: String(a.word || "").trim().slice(0, 24) };
+      else delete S.checkins[a.k];
+      renderPennants(); renderStage();
+      break;
+    }
     case "present":
       S.peakPresent = Math.max(S.peakPresent || 0, a.n);
       break;
@@ -1544,6 +1562,23 @@ function renderStars(){
       const [x1,y1] = STAR_SLOTS[i-1], [x2,y2] = STAR_SLOTS[i];
       el("line", { x1,y1,x2,y2, stroke:"#fff6cf", "stroke-width":1.5, opacity:.45 }, starLines);
     }
+  });
+}
+
+/* Check-in pennants: sorted by weather, never by who answered, so nobody can be picked out */
+function renderPennants(){
+  const g = $("pennants"); g.innerHTML = "";
+  const order = WEATHER.map(([k]) => k);
+  const list = Object.values(S.checkins || {}).map(c => c.w).sort((a, b) => order.indexOf(a) - order.indexOf(b)).slice(0, MAX_PENNANTS);
+  if (!list.length) return;
+  const [x1, y1, x2, y2] = [306, -64, 112, -286];
+  el("path", { d:`M${x1},${y1} Q${(x1 + x2) / 2 + 14},${(y1 + y2) / 2 + 22} ${x2},${y2}`, fill:"none", stroke:"#5a4636", "stroke-width":1.5, opacity:.8 }, g);
+  list.forEach((w, i) => {
+    const t = (i + 1) / (list.length + 1), u = 1 - t;
+    const cx = (x1 + x2) / 2 + 14, cy = (y1 + y2) / 2 + 22;
+    const x = u*u*x1 + 2*u*t*cx + t*t*x2, y = u*u*y1 + 2*u*t*cy + t*t*y2;
+    const col = (WEATHER.find(([k]) => k === w) || [])[2] || "#fff";
+    el("path", { d:`M${x - 9},${y} L${x + 9},${y + 1} L${x + 1},${y + 24} Z`, fill: col, stroke:"#3a2a22", "stroke-width":.8, "stroke-linejoin":"round" }, g);
   });
 }
 
@@ -2011,6 +2046,7 @@ function currentSummary(){
     actions: S.cards.filter(c => c.scraped).map(c => c.action || c.text),
     actionItems: S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, problem: c.text, owner: c.owner || null })),
     health: S.phase === 0 ? null : retroHealth(S, C, people().length),
+    weather: Object.values(S.checkins || {}).reduce((t, c) => (t[c.w] = (t[c.w] || 0) + 1, t), {}),
     startedAt: S.startedAt, endedAt: Date.now()
   };
 }
@@ -2360,7 +2396,7 @@ function stageStat(p){
 }
 let showMoreProblems = false; // this tab only
 function stageContent(p){
-  if (p === 0) return [...whereWeLeftOff(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
+  if (p === 0) return [...whereWeLeftOff(), ...checkinSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
     h("span", { class:"crew-chip" }, h("span", { class:"dot", style:`background:${x.color}` }), x.id === me.id ? `${x.name} (you)` : x.name)))];
   if (p === 1){
     const mine = S.cards.filter(c => myCards.has(c.id)).reverse();
@@ -2392,6 +2428,23 @@ function stageContent(p){
   return [...(S.star ? starCheckSection("harbor") : []), h("h3", { class:"col-h", text:"★ Action items" }),
     noOwner ? h("p", { class:"warn", role:"note", text:`⚠ ${plural(noOwner, "action item")} ${noOwner === 1 ? "has" : "have"} no owner. ${isFac() ? "Use Edit to pick one." : "Unowned actions rarely get done."}` }) : null,
     actList];
+}
+/* Dock: check in. One tap, optional word, shown with no names */
+let ciT = null;
+function checkinSection(){
+  const mine = (S.checkins || {})[anonId()] || null;
+  const send = (w, word) => dispatch({ type:"checkin", k: anonId(), w, word });
+  const btns = h("div", { class:"votebar", role:"group", "aria-label":"Your weather today" }, WEATHER.map(([k, name, col]) =>
+    h("button", { class:"btn small", type:"button", "data-fk":"ci-" + k, "aria-pressed": String(mine?.w === k),
+      onclick: () => send(mine?.w === k ? null : k, mine?.word || "") }, h("span", { class:"wx", style:`--wx:${col}`, "aria-hidden":"true" }), name)));
+  const word = h("input", { class:"textin word-in", "data-fk":"ciword", maxlength:24, placeholder:"One word (optional)", "aria-label":"One word about today (optional)", value: mine?.word || "", disabled: !mine });
+  word.oninput = () => { clearTimeout(ciT); ciT = setTimeout(() => mine && send(mine.w, word.value), 400); };
+  const words = Object.values(S.checkins || {}).map(c => c.word).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return [h("div", { class:"checkin" },
+    h("h3", { text:"Check in" }),
+    h("p", { class:"muted", text:"What weather are you bringing today? Each answer hoists a pennant on the ship. Names are never shown." }),
+    btns, word,
+    words.length ? h("p", { class:"words muted", text: words.join(" · ") }) : null)];
 }
 /* Dock: the star check and last retro's action items, above the crew list */
 function whereWeLeftOff(){
@@ -3082,7 +3135,7 @@ async function init(){
 }
 
 function rebuildAll(){
-  recompute(); renderBarnacles(); renderRocks(); renderStars(); renderTitle(); renderPhase(); renderStage(true); renderModal(); syncSilent(); applySpeedoVisibility(); renderParams();
+  recompute(); renderPennants(); renderBarnacles(); renderRocks(); renderStars(); renderTitle(); renderPhase(); renderStage(true); renderModal(); syncSilent(); applySpeedoVisibility(); renderParams();
 }
 function start(){
   document.body.classList.add("aboard");
