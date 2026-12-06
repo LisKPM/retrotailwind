@@ -315,7 +315,10 @@ ul.merged li{display:flex;align-items:center;gap:6px;justify-content:space-betwe
 .param{position:relative}
 .param .tip{position:static}
 .param .tip::after{top:40px;left:0;right:0;width:auto}
-.tune-actions [data-tip]:nth-child(even)::after{left:auto;right:0}
+/* Tune buttons wrap 3 to a row, so a tip spans the panel under the buttons instead of hanging off one (Pause tip was cut off) */
+.tune-actions{position:relative}
+.tune-actions [data-tip]{position:static}
+.tune-actions [data-tip]::after{top:calc(100% - 4px);left:0;right:0;width:auto}
 .tip:hover::after,.tip:focus-visible::after,[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transition-delay:.25s}
 .param.check{grid-template-columns:1fr auto}
 .tune-actions{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0}
@@ -2569,7 +2572,7 @@ function actionForm(c){
 let timerText = "";
 function tickTimer(){
   const el = $("timer"), m = S.phaseMinutes || 0;
-  if (!m || !S.phaseStartedAt){ if (!el.hidden){ el.hidden = true; timerText = ""; } return; }
+  if (!m || !S.phaseStartedAt || S.landed){ if (!el.hidden){ el.hidden = true; timerText = ""; } return; } // docked: the retro is over, no clock
   const left = Math.round((S.phaseStartedAt + m * 60000 - Date.now()) / 1000), a = Math.abs(left);
   const txt = `${Math.floor(a/60)}:${String(a%60).padStart(2,"0")}` + (left < 0 ? " over" : "");
   if (txt === timerText) return;
