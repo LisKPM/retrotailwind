@@ -89,9 +89,12 @@ details.more-problems summary{cursor:pointer;color:var(--ui-muted);font-size:13.
    of the screen at full width, so far-apart cards can be dragged onto each other */
 body.cards-expanded{--sea-h:24vh}
 body.cards-expanded #stage{width:calc(100vw - 32px)!important}
-/* the quieter steps keep a readable line length inside the wide box */
-body.cards-expanded #stage.st-dock .stage-body,body.cards-expanded #stage.st-sail .stage-body,body.cards-expanded #stage.st-harbor .stage-body{max-width:900px}
+/* the quieter steps have no board: the box stays a readable width, so the speedometer sits next to the content (Lis 2026-12-06) */
+body.cards-expanded #stage.st-dock,body.cards-expanded #stage.st-sail,body.cards-expanded #stage.st-harbor{width:min(860px,calc(100vw - 32px))!important}
 /* compact cards: text and votes on one row, so far more cards fit without scrolling */
+body.cards-expanded #stage .card-menu{width:30px;height:26px;padding:0;margin-right:2px;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none;font-size:16px;line-height:1}
+/* the remove question takes its own row, so the card text is never squeezed */
+body.cards-expanded #stage.st-nav .card:has(.rm-ask)>.meta{grid-column:1/-1;grid-row:auto;justify-content:flex-end}
 body.cards-expanded #stage.st-nav .card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:6px 10px;margin:5px 0}
 body.cards-expanded #stage.st-nav .card>*{grid-column:1/-1}
 body.cards-expanded #stage.st-nav .card>p:first-of-type{grid-column:1;margin:0}
@@ -175,6 +178,9 @@ body.is-fac .step:hover{color:var(--ui-text)}
 .stage-foot .grow{flex:1}
 .waiting{font-size:13px;color:var(--ui-muted)}
 .docked{font-size:16px;font-weight:600;margin:4px 0 10px}
+.voy-sum{background:rgba(127,214,194,.08);border:1px solid rgba(127,214,194,.25);border-radius:10px;padding:8px 12px;margin:0 0 12px}
+.voy-sum b{color:var(--wind);font-size:14px}
+.voy-sum ul{margin:4px 0 0;padding-left:18px;display:flex;flex-wrap:wrap;gap:2px 26px}
 .btn.ghost{background:transparent;border-color:transparent}
 .btn.ghost:hover{background:rgba(255,255,255,.08)}
 #stage h3{margin:10px 0 6px;font-size:13px;color:var(--ui-muted);font-weight:600}
@@ -232,12 +238,15 @@ ul.cards{list-style:none;margin:0;padding:0 0 6px}
 .card p{margin:0 0 6px;word-break:break-word}
 .meta{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ui-muted);flex-wrap:wrap}
 .meta .author{flex:1;min-width:80px}
+/* Navigate: no author shown (silent writing), so the hover tools and the vote share one line and cards stay short (demo review 2026-12-06) */
+.meta .author:empty{min-width:0}
 .vote{display:flex;align-items:center;gap:6px}
 .vote button{width:34px;height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);cursor:pointer;font-size:17px;line-height:1}
 .vote button:hover:not(:disabled){background:rgba(255,255,255,.18)}
 .vote button:disabled{opacity:.45;cursor:not-allowed;background:transparent}
 .vote .n{min-width:44px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ui-text)}
 .vote .n b{font-size:16px;line-height:1;font-variant-numeric:tabular-nums}
+.vote .yours{font-size:11.5px;line-height:1;color:var(--wind);min-height:11px;white-space:nowrap}
 .pips{display:flex;gap:3px}
 .pips i{width:7px;height:7px;border-radius:50%;border:1.5px solid rgba(127,214,194,.55)}
 .pips i.on{background:var(--wind);border-color:var(--wind)}
@@ -381,6 +390,12 @@ table.health td{white-space:normal;min-width:84px}
 td.warn-c{color:var(--rock)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:6px 0 12px}
 .stat{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px}
+/* Participation over time (Logbook, facilitator): a calm line chart, team level only */
+.trend{background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px;margin:6px 0 12px}
+.trend svg{width:100%;height:auto;display:block}
+.trend .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0 0;padding:0;list-style:none;font-size:13.5px}
+.trend .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--lc)}
+.trend .legend b{font-weight:700}
 .stat span{display:block;font-size:12px;color:var(--ui-muted)}
 .stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin:2px 0}
 .stat b.bad{color:var(--rock)}
@@ -407,6 +422,23 @@ td.warn-c{color:var(--rock)}
 .rockpick .dot{width:9px;height:9px;border-radius:50%;flex:none}
 .textin{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--ui-line);background:rgba(0,0,0,.25);margin-top:6px}
 .votebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+/* Check-in (Dock): one quiet answer per person, shown without names */
+.checkin .wx{display:inline-block;width:10px;height:10px;border-radius:2px 2px 2px 10px;margin-right:6px;vertical-align:middle;background:var(--wx)}
+.checkin .word-in{max-width:220px;margin-top:0}
+.checkin .words{font-size:13.5px;margin:4px 0 0}
+/* Action items that last until the next retro: a due date, Done between retros, copy as text */
+.act-row .due-in{width:150px;padding:6px 8px;border-radius:9px;border:1px solid var(--ui-line);background:rgba(0,0,0,.25);color-scheme:dark}
+.copy-row{display:flex;justify-content:flex-end;margin:4px 0}
+.done-t{color:#5fd28a;font-weight:700}
+/* Message in a bottle: cards written before the retro, sealed until Sail */
+.bottle{background:rgba(255,255,255,.05);border-radius:12px;padding:8px 12px;margin:8px 0}
+.bottle form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bottle .textin{flex:1;min-width:200px;margin-top:0}
+/* Pass the helm: one speaker at a time, with a calm 2 minute glass */
+.helm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(255,229,154,.08);border:1px solid rgba(255,229,154,.25);border-radius:12px;padding:6px 12px;margin:6px 18px}
+.helm .who{color:var(--star);font-weight:700}
+.helm .t{font-variant-numeric:tabular-nums;color:var(--ui-muted)}
+.helm .t.over{color:var(--barnacle)}
 ul.matches{margin:4px 0;padding-left:20px;color:var(--ui-text);font-size:13px}
 .center-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 
@@ -564,6 +596,8 @@ ul.checklist li.done .tick{background:var(--wind);color:#0b1a2c;border-color:tra
       <path id="flag" fill="#f08a7e"/>
       <g id="squareSails" fill="url(#sailGrad)" stroke="#cfc6b3" stroke-width="2"></g>
       <g id="yards" stroke="#5a4636" stroke-width="5" stroke-linecap="round"></g>
+      <!-- check-in pennants on a line from the bowsprit to the foremast top: one per person, no names -->
+      <g id="pennants"></g>
       <g id="barnacles"></g>
       <!-- hull with a raised stern castle -->
       <path d="M-212,-56 L-150,-52 L-140,-14 L228,-22 Q196,48 122,66 L-150,66 Q-205,34 -212,-56 Z" fill="#b5523f"/>
@@ -782,10 +816,10 @@ const DEFAULTS = {
   ACTIONS_TARGET: 3, UNOWNED_ACTION: 0.5,
   VOTE_FACTOR: 0.25, ROCK_TROUBLE: 1.5, BARNACLE_TROUBLE: 0.5, UNOWNED_TROUBLE: 0.5, RETURN_STEP: 0.5, RETURN_CAP: 1.5,
   TAU: 2.5, MAX_ACCEL: 2.5,
-  VOTES_PER_PERSON: 5, MAX_VOTES_PER_CARD: 3, SILENT_TIMER_MIN: 3, SHOW_SPEEDOMETER: true,
+  VOTES_PER_PERSON: 5, MAX_VOTES_PER_CARD: 3, SILENT_TIMER_MIN: 3, SHOW_SPEEDOMETER: true, SAFETY_CHECK: false, ANON_DEFAULT: false,
   MAX_EFFECTS: 4, MAX_BARNACLE_SPRITES: 12, MAX_ROCK_SPRITES: 5, TOAST_MERGE_MS: 2000, HISTORY_MINUTES: 10, SCENE_SPEED_SCALE: 14,
   SIM_PEOPLE: 8, SIM_ACTIONS_PER_MIN: 10, SIM_ANON_RATE: 0.15, SIM_QUIET_RATE: 0.15,
-  SAIL_MIN: 7, NAV_MIN: 5, COURSE_MIN: 10, HARBOR_MIN: 5, MAX_ACTIONS: 5
+  SAIL_MIN: 7, NAV_MIN: 5, COURSE_MIN: 10, HARBOR_MIN: 5, MAX_ACTIONS: 5, HELM_MIN: 2
 };
 /* Tune shows only retro rules and demo tools (Lis, 2026-11-18). The speed and sea
    formulas are locked in DEFAULTS so knots mean the same in every team and sprint. */
@@ -795,6 +829,9 @@ const PARAMS = [
   ["MAX_VOTES_PER_CARD","Max votes per card (per person)",1,10,1,"How many of their votes one person may put on one card. 1 spreads votes out. 3 lets people stack votes on what matters most."],
   ["MAX_ACTIONS","Max action items",1,5,1,"Most action items one retro can commit to. Set course lists only this many top problems. Many teams pick 1 to 3."],
   ["SILENT_TIMER_MIN","Silent writing (min)",.5,15,.5,"Length of the silent writing timer in Sail. Names on new cards stay hidden until it ends, so quieter people write without pressure. 3 to 5 minutes is typical."],
+  ["SAFETY_CHECK","Safety check at the Dock","bool",0,0,"Asks everyone, anonymously: how safe do you feel to speak openly today, 1 to 5. Only the average reaches you, and only once 3 people answered. It is saved in the Logbook trend."],
+  ["ANON_DEFAULT","Cards anonymous by default","bool",0,0,"Ticks Anonymous for everyone when they write a card. People can still untick it. Useful when the safety check is low."],
+  ["HELM_MIN","Pass the helm (min)",.5,5,.5,"How long each person holds the helm when you press Pass the helm in Navigate or Set course. 1 to 2 minutes keeps it moving."],
   ["SHOW_SPEEDOMETER","Show speedometer","bool",0,0,"Untick to hide the speedometer for everyone, for example with a new team that might read it as a score. Speed is still saved in the Logbook."],
   ["Demo (fake data)"],
   ["SIM_PEOPLE","Simulated people",1,40,1,"Demo only. How many fake people join when you press Simulate team. They arrive one by one, a few seconds apart."],
@@ -964,6 +1001,30 @@ function newSession({ ship = "", star = "", starRock = null, prevActions = [] } 
 }
 const byId = id => S.cards.find(c => c.id === id);
 const isFac = () => role === "facilitator";
+/* A per-browser key with no name attached, for answers shown without names (check-in, safety, worth it) */
+function anonId(){ const k = "rtw-anon-" + team.id; let v = sget(k, true); if (!v){ v = rid(9); sset(k, v, true); } return v; } // per tab, like the name
+/* Check-in weather (Derby & Larsen: everyone says something in the first minutes) */
+const WEATHER = [["sun","Sunny","#ffd36b"],["cloud","Cloudy","#cfd8df"],["rain","Rainy","#7cb6e8"],["storm","Stormy","#9b8fd0"]];
+const MAX_PENNANTS = 16;
+/* Anonymous 1 to 5 answers (safety check, worth it): the average only, and only from 3 answers up */
+const MIN_ANON = 3;
+const avgOf = obj => { const v = Object.values(obj || {}); return v.length >= MIN_ANON ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+/* Action items: due date text, and "is this my action" by owner name (owners mark their own Done between retros) */
+const dueText = due => due ? "by " + new Date(due + "T12:00").toLocaleDateString(undefined, { day:"numeric", month:"short" }) : "by next retro";
+const isMine = owner => !!owner && !!me.name && owner.trim().toLowerCase() === me.name.trim().toLowerCase();
+function ordersText(list, ship){
+  const lines = list.map(a => `- ${a.text} (${a.owner || "no owner"}, ${dueText(a.due)})${a.done === true ? " [done]" : a.done === false ? " [not done]" : ""}`);
+  return `${ship || "Our retro"}: action items\n${lines.join("\n")}`;
+}
+function copyButton(getText, label = "Copy action items"){
+  const b = h("button", { class:"btn small ghost", type:"button", text: label, title:"Copies the list as plain text, for Slack, Jira or email" });
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(getText()); b.textContent = "Copied ✓"; }
+    catch { b.textContent = "Copy failed"; }
+    setTimeout(() => { b.textContent = label; }, 1800);
+  };
+  return h("div", { class:"copy-row" }, b);
+}
 
 /* ================================================================
    STAR CHECK (pure — becomes lib/star.ts)
@@ -1065,12 +1126,14 @@ function retroHealth(s, cfg = C, roomNow = 0){
     present, added,
     voices: present ? added / present : null,
     balance: cardsCounted ? Math.max(...counts) / cardsCounted : null,
-    votesCast, votesAvail: present * cfg.VOTES_PER_PERSON,
+    votesCast, votesAvail: present * cfg.VOTES_PER_PERSON, voters: votersOf(s.cards),
     actionsCreated: acts.length, actionsOwned: acts.filter(c => c.owner).length,
     prevDone: done.length, prevTotal: prev.length,
     held: done.filter(a => !probs.some(c => cardTexts(c).some(t => similar(t, a.problem || a.text)))).length,
     returned: s.cards.filter(c => c.returned).map(c => ({ text: c.text, streak: c.returned.streak })),
-    sea: computeSea(s.cards, cfg).word
+    sea: computeSea(s.cards, cfg).word,
+    safety: avgOf(s.safety), roti: avgOf(s.roti),
+    helmed: (s.helmHad || []).length
   };
 }
 /* Fixes that held, across sprints (pure, data only: nothing in the UI reads it).
@@ -1263,7 +1326,14 @@ function apply(a, local){
     }
     case "prevAction.mark": {
       const x = (S.prevActions || []).find(p => p.id === a.id); if (!x) return;
-      x.done = a.done; renderStage();
+      x.done = a.done; renderStage(); renderBarnacles();
+      break;
+    }
+    case "checkin": {
+      S.checkins ||= {};
+      if (a.w && WEATHER.some(([k]) => k === a.w)) S.checkins[a.k] = { w: a.w, word: String(a.word || "").trim().slice(0, 24) };
+      else delete S.checkins[a.k];
+      renderPennants(); renderStage();
       break;
     }
     case "present":
@@ -1273,9 +1343,37 @@ function apply(a, local){
       const c = byId(a.cardId); if (!c || c.type === "wind" || !a.text) return;
       if (!c.scraped && S.cards.filter(x => x.scraped).length >= C.MAX_ACTIONS) return; // at most C.MAX_ACTIONS actions per retro
       const fresh = !c.scraped, newOwner = a.owner && a.owner !== c.owner;
-      c.scraped = true; c.action = a.text; c.owner = a.owner || null;
+      c.scraped = true; c.action = a.text; c.owner = a.owner || null; c.due = a.due || null;
       recompute(); renderBarnacles(); renderRocks(); renderStars(); renderStage();
       plainToast(fresh ? `★ New action: ${a.text}` : newOwner ? `${a.owner} owns: ${a.text}` : `Action updated: ${a.text}`);
+      break;
+    }
+    case "helm": { // Pass the helm: the facilitator's pick of who speaks next (random, people who haven't had it first)
+      if (a.pid){ S.helm = { pid: a.pid, name: a.name, at: a.at, min: a.min }; S.helmHad ||= []; if (!S.helmHad.includes(a.pid)) S.helmHad.push(a.pid); }
+      else S.helm = null;
+      renderStage();
+      if (a.pid && !local) announce(`${a.name} has the helm`);
+      break;
+    }
+    case "nextCaptain": // rotating captain: who facilitates the next retro (shown to everyone)
+      S.nextCaptain = a.name || null; renderStage();
+      break;
+    case "safety": case "roti": {
+      const key = a.type === "roti" ? "roti" : "safety";
+      S[key] ||= {};
+      if (a.v >= 1 && a.v <= 5) S[key][a.k] = a.v; else delete S[key][a.k];
+      renderStage();
+      break;
+    }
+    case "bottle.add": { // sealed until Sail: nobody can read it, and it adds no speed
+      team.bottles ||= [];
+      if (!a.card || team.bottles.some(c => c.id === a.card.id)) return;
+      team.bottles.push(a.card); renderStage();
+      break;
+    }
+    case "action.done": { // after Save: the owner or the facilitator ticks an action Done before the next retro
+      const c = byId(a.cardId); if (!c || !c.scraped) return;
+      c.done = a.done ? true : null; renderStage();
       break;
     }
     case "action.remove": {
@@ -1336,13 +1434,20 @@ function apply(a, local){
       break;
     }
     case "phase":
+      if (a.bottles && a.bottles.length){ // the bottles wash aboard as Sail starts
+        const fresh = a.bottles.filter(c => !byId(c.id));
+        S.cards.push(...fresh); team.bottles = [];
+        renderBarnacles(); renderRocks();
+        if (fresh.length) setTimeout(() => plainToast(`${plural(fresh.length, "message")} in a bottle washed aboard`), 50);
+      }
+      S.helm = null;
       S.phase = a.phase; S.phaseStartedAt = a.startedAt || 0; S.phaseMinutes = a.minutes || 0;
       S.harborEnergy = a.phase === 4 ? (a.energy ?? S.peakEnergy ?? 0) : null; // speed stays put at the Harbor
       if (a.phase < 4) S.landed = false;
       recompute();
       if (lastToast) clearTimeout(lastToast.timer);
       $("toasts").replaceChildren(); lastToast = null; // last step's messages go with it
-      renderPhase(); renderStage(); centerMode = null; renderModal();
+      renderPhase(); renderStage(); renderBarnacles(); centerMode = null; renderModal();
       if (!local) announce(`Step ${a.phase + 1}: ${PHASES[a.phase].name}`);
       break;
     case "names":
@@ -1450,7 +1555,7 @@ for (let i=0;i<9;i++){
 /* ================================================================
    WEATHER — how the sprint felt, from the sea mood (Lis, 2026-11-18).
    Calm: sun, blue water. Breezy: a few clouds. Choppy: grey sky, sun gone.
-   Rough: dark sky, light rain. Stormy: near black, heavy rain, rare lightning.
+   Rough: dark sky, no rain. Stormy: near black, rain, rare lightning (rain only at Stormy, demo review 2026-12-06).
    Never changes speed. r is the smoothed roughness 0..1.
    ================================================================ */
 const lerpHex = (a, b, f) => "#" + [0,2,4].map(i => Math.round(parseInt(a.substr(i+1,2),16) * (1-f) + parseInt(b.substr(i+1,2),16) * f).toString(16).padStart(2,"0")).join("");
@@ -1469,8 +1574,8 @@ function tickWeather(r, dt, now){
   $("wave2").setAttribute("fill", lerpHex("#1d4e72", "#232e37", grey));
   const shown = 2 + r * 7, cloudC = lerpHex("#f6efe6", "#59626c", ramp(r, .2, .8));
   clouds.forEach((c, i) => { c.g.setAttribute("opacity", (c.base * clamp(shown - i, 0, 1) * (1 + grey * .3)).toFixed(3)); c.g.setAttribute("fill", cloudC); });
-  // rain from Rough (.55) up, heavy in Stormy
-  const rain = ramp(r, .5, .9);
+  // rain only once the sea is Stormy (.75 up), so the scene stays calm until problems really pile up
+  const rain = ramp(r, .75, .95);
   $("rain").setAttribute("opacity", (rain * .55).toFixed(3));
   if (rain > 0) drops.forEach((d, i) => {
     const on = i < 25 + rain * 65;
@@ -1550,6 +1655,23 @@ function renderStars(){
   });
 }
 
+/* Check-in pennants: sorted by weather, never by who answered, so nobody can be picked out */
+function renderPennants(){
+  const g = $("pennants"); g.innerHTML = "";
+  const order = WEATHER.map(([k]) => k);
+  const list = Object.values(S.checkins || {}).map(c => c.w).sort((a, b) => order.indexOf(a) - order.indexOf(b)).slice(0, MAX_PENNANTS);
+  if (!list.length) return;
+  const [x1, y1, x2, y2] = [306, -64, 112, -286];
+  el("path", { d:`M${x1},${y1} Q${(x1 + x2) / 2 + 14},${(y1 + y2) / 2 + 22} ${x2},${y2}`, fill:"none", stroke:"#5a4636", "stroke-width":1.5, opacity:.8 }, g);
+  list.forEach((w, i) => {
+    const t = (i + 1) / (list.length + 1), u = 1 - t;
+    const cx = (x1 + x2) / 2 + 14, cy = (y1 + y2) / 2 + 22;
+    const x = u*u*x1 + 2*u*t*cx + t*t*x2, y = u*u*y1 + 2*u*t*cy + t*t*y2;
+    const col = (WEATHER.find(([k]) => k === w) || [])[2] || "#fff";
+    el("path", { d:`M${x - 9},${y} L${x + 9},${y + 1} L${x + 1},${y + 24} Z`, fill: col, stroke:"#3a2a22", "stroke-width":.8, "stroke-linejoin":"round" }, g);
+  });
+}
+
 /* "Could have gone better" cards (stored type "barnacle") show as rips in the sails.
    Owning an action stitches a patch over the rip, which stays as a visible "we fixed this".
    Slots sit well inside the square sails, so billowing never pushes a rip off the cloth. */
@@ -1571,6 +1693,12 @@ function renderBarnacles(newId){
   // open rips first, then the patches of owned ones
   const all = S.cards.filter(c => c.type === "barnacle" && !c.returned);
   const active = [...all.filter(isOpenProblem), ...all.filter(c => !isOpenProblem(c))];
+  // Dock: last retro's actions marked Done show as stitched patches before the new retro starts
+  if (S.phase === 0){
+    const done = (S.prevActions || []).filter(x => x.done === true).slice(0, BARN_SLOTS.length);
+    done.forEach((x, i) => { const [px, py] = BARN_SLOTS[i]; patchShape(el("g", { transform:`translate(${px},${py})` }, g), 12); });
+    return;
+  }
   const shown = Math.min(active.length, C.MAX_BARNACLE_SPRITES, BARN_SLOTS.length);
   for (let i=0;i<shown;i++){
     const [x,y] = BARN_SLOTS[i]; const c = active[i];
@@ -2012,8 +2140,9 @@ function currentSummary(){
     rocks: problems(S.cards).flatMap(cardTexts),
     participation: S.phase === 0 ? null : participationOf(),
     actions: S.cards.filter(c => c.scraped).map(c => c.action || c.text),
-    actionItems: S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, problem: c.text, owner: c.owner || null })),
+    actionItems: S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, problem: c.text, owner: c.owner || null, due: c.due || null })),
     health: S.phase === 0 ? null : retroHealth(S, C, people().length),
+    weather: Object.values(S.checkins || {}).reduce((t, c) => (t[c.w] = (t[c.w] || 0) + 1, t), {}),
     startedAt: S.startedAt, endedAt: Date.now()
   };
 }
@@ -2043,6 +2172,7 @@ function logbookSection(includeCurrent, noHeading){
   if (!rows.length) return [h("h3", { text:"Logbook" }), h("p", { class:"muted", text:"No past voyages yet. They appear here after each Harbor." })];
   return [
     noHeading ? null : h("h3", { text:"Logbook" }),
+    ...(isFac() ? trendSection(team.sessions) : []),
     ...(isFac() ? healthSection(rows) : []),
     h("h3", { text:"Voyages" }),
     h("div", {}, rows.slice().reverse().map(voyageRow))
@@ -2055,6 +2185,7 @@ function voyageRow(r){
   if (r.starRock) bits.push(`iceberg “${r.starRock}” ${r.rockReturned === true || r.outcome === "returned" ? "came back" : r.rockReturned === false ? "did not come back" : r.outcome === "pending" ? "is checked at the Harbor" : "not checked"}`);
   if (r.votes && (r.votes.yes || r.votes.no)) bits.push(`vote ${r.votes.yes} yes / ${r.votes.no} no`);
   if (!bits.length) bits.push("No star this voyage");
+  if (r.captain) bits.push(`captain ${r.captain}`);
   const d = h("div", { class:"voy-d" });
   bits.forEach((x, i) => { if (i) d.append(" · "); d.append(x); });
   const items = r.actionItems || (r.actions || []).map(text => ({ text, owner: undefined }));
@@ -2065,6 +2196,57 @@ function voyageRow(r){
       ? h("ul", { class:"actions", "aria-label":"Action items" }, items.map(a => h("li", {}, a.text,
           h("span", { class:"muted", text: a.owner ? ` · ${a.owner}` : a.owner === null ? " · no owner" : " · owner —" }))))
       : h("div", { class:"voy-d", text:"No action items" }));
+}
+/* Participation over time (discovery idea 2). Facilitator only, saved voyages only (never live),
+   team level only: shares of the crew, never names, never "N of M". Up to the last 10 voyages. */
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+const TREND_SERIES = [
+  { key:"wrote", label:"Wrote a card", color:"var(--wind)", val: h => h.present ? h.added / h.present : null },
+  { key:"voted", label:"Voted", color:"#9fb8ff", val: h => h.present && h.voters != null ? h.voters / h.present : null },
+  { key:"done", label:"Last retro's actions done", color:"var(--star)", val: h => h.prevTotal ? h.prevDone / h.prevTotal : null },
+];
+/* 1 to 5 answers, averaged (safety check, worth it) */
+const SCORE_SERIES = [
+  { key:"safety", label:"Safety check (1 to 5)", color:"#c9a2f2", val: h => h.safety ?? null },
+  { key:"roti", label:"Worth the voyage (1 to 5)", color:"#7cc8f0", val: h => h.roti ?? null },
+];
+function trendWord(vals, band = .05){
+  const v = vals.filter(x => x != null); if (v.length < 2) return "";
+  const last = v[v.length - 1], prev = v.slice(-4, -1), avg = prev.reduce((a, b) => a + b, 0) / prev.length;
+  return last - avg > band ? "rising" : avg - last > band ? "falling" : "steady";
+}
+function trendChart(rows, series, { min = 0, max = 1, fmt = x => Math.round(x * 100) + "%" } = {}){
+  const W = 560, H = 170, L = 48, R = 40, T = 12, B = 34, n = rows.length;
+  const X = i => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1)), Y = v => T + (1 - (v - min) / (max - min)) * (H - T - B);
+  let g = "";
+  [min, (min + max) / 2, max].forEach(v => { g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.12)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#a9b8cc">${esc(fmt(v))}</text>`; });
+  rows.forEach((r, i) => { const name = (r.ship || "Unnamed").slice(0, 12); g += `<text x="${X(i)}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#a9b8cc">${esc(name)}</text>`; });
+  for (const s of series){
+    const pts = rows.map((r, i) => { const v = r.health ? s.val(r.health) : null; return v == null ? null : [X(i), Y(clamp(v, min, max))]; });
+    let d = "", pen = false;
+    pts.forEach(p => { if (!p){ pen = false; return; } d += (pen ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); pen = true; });
+    if (d) g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    pts.forEach(p => { if (p) g += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${s.color}"/>`; });
+  }
+  const box = h("div", { class:"chart" });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.map(s => s.label).join(", "))} per voyage">${g}</svg>`;
+  return box;
+}
+function trendLegend(rows, series, band){
+  return h("ul", { class:"legend" }, series.map(s => {
+    const w = trendWord(rows.map(r => r.health ? s.val(r.health) : null), band);
+    return h("li", { style:`--lc:${s.color}` }, h("i"), s.label, w ? h("span", { class:"muted" }, " · ", h("b", { text: w })) : null);
+  }));
+}
+function trendSection(sessions){
+  const rows = sessions.filter(r => r.health).slice(-10);
+  const head = [h("h3", { text:"Participation over time" })];
+  if (rows.length < 2) return [...head, h("p", { class:"muted", text:"The trend appears after two saved voyages. Only you see it." })];
+  return [...head,
+    h("p", { class:"muted", text:"Only you see this. Shares of the crew per saved voyage, never names. Rising, steady or falling compares the last voyage with the three before it." }),
+    h("div", { class:"trend" }, trendChart(rows, TREND_SERIES), trendLegend(rows, TREND_SERIES)),
+    ...(rows.some(r => SCORE_SERIES.some(s => s.val(r.health) != null))
+      ? [h("div", { class:"trend" }, trendChart(rows, SCORE_SERIES, { min: 1, max: 5, fmt: v => v.toFixed(0) }), trendLegend(rows, SCORE_SERIES, .25))] : [])];
 }
 /* Facilitator only: passive retro health, last 5 voyages side by side. Never one score. */
 function healthSection(rows){
@@ -2085,6 +2267,7 @@ function healthSection(rows){
     ["Returned icebergs", "this retro", r => H(r) ? (H(r).returned.length ? H(r).returned.map(x => `“${x.text}” ×${x.streak}`).join(", ") : "0") : "—", r => H(r) && HEALTH_WARN.returned(H(r))],
     ["Recurring icebergs", "3+ retros in a row", (r, i) => { const rec = recurringRocks(rows.slice(0, from + i + 1)); return rec.length ? rec.map(x => `“${x.text}” ×${x.streak}`).join(", ") : "0"; },
       (r, i) => recurringRocks(rows.slice(0, from + i + 1)).length > 0],
+    ["Took the helm", "people handed the word", r => H(r) && H(r).helmed ? String(H(r).helmed) : "—"],
     ["Sea at the end", "", r => H(r) ? H(r).sea : "—"],
   ];
   return [
@@ -2198,11 +2381,15 @@ function courseLists(s = S){
 }
 const needsAction = (s = S) => [...courseLists(s).top.filter(c => totalVotes(c) > 0),
   ...problems(s.cards).filter(c => c.scraped && !c.owner && totalVotes(c) > 0)];
-function gotoPhase(p){ if (HARBOR_LOCK && p === 4 && S.phase < 4 && needsAction().length) return; dispatch({ type:"phase", phase: p, startedAt: Date.now(), minutes: stepMin(p), ...(p === 4 ? { energy: S.peakEnergy || 0 } : {}) }); }
+function gotoPhase(p){
+  if (HARBOR_LOCK && p === 4 && S.phase < 4 && needsAction().length) return;
+  const bottles = p === 1 && S.phase === 0 ? (team.bottles || []).map(c => markReturning({ ...c, created: Date.now() })) : null;
+  dispatch({ type:"phase", phase: p, startedAt: Date.now(), minutes: stepMin(p), ...(p === 4 ? { energy: S.peakEnergy || 0 } : {}), ...(bottles && bottles.length ? { bottles } : {}) });
+}
 function goNext(){ if (S.phase < 4) gotoPhase(S.phase + 1); else if (!S.landed) land(); else nextRetro(); }
 /* Save the voyage first, then dock. The next retro starts only when the facilitator asks. */
 function land(){
-  const sessions = [...team.sessions, currentSummary()];
+  const sessions = [...team.sessions, { ...currentSummary(), captain: me.name || null }];
   dispatch({ type:"land", sessions, trends: { fixesHeld: fixesHeldTrend(sessions) } });
 }
 
@@ -2237,6 +2424,7 @@ function applyExpanded(){
   document.body.classList.toggle("cards-expanded", on);
   const b = stage.querySelector(".expand-btn");
   if (b){ b.textContent = on ? "Shrink ⤡" : "Expand ⤢"; b.setAttribute("aria-pressed", String(on)); }
+  if (S && S.phase === 2) fillStage(2); // compact cards use short card tools
   requestAnimationFrame(fitScene);
 }
 function setCollapsed(v){
@@ -2268,6 +2456,7 @@ function buildStage(p){
       // desktop: the speedometer rides in the card box header, so it never covers the ship
       h("span", { class:"head-speedo" }, $("speedo"), $("speedHidden"))),
     stepHint(p) || "",
+    h("div", { id:"helmSlot" }),
     body,
     h("div", { class:"stage-foot" },
       fac && p > 0 && !(p === 4 && S.landed) ? h("button", { class:"btn small ghost", type:"button", text:"← Back", onclick: () => gotoPhase(p - 1) }) : null,
@@ -2300,7 +2489,7 @@ function composer(){
   }));
   const note = h("p", { class:"type-note", role:"alert", hidden:true, text:"Pick a card type first: Wind, Iceberg or Torn sail." });
   const text = h("input", { class:"text-in", id:"cardText", maxlength:200, placeholder:"What happened?", "aria-label":"Card text", autocomplete:"off" });
-  const anon = h("input", { type:"checkbox", id:"anon" });
+  const anon = h("input", { type:"checkbox", id:"anon" }); anon.checked = !!C.ANON_DEFAULT;
   const form = h("form", { class:"compose" }, seg, note,
     h("div", { class:"compose-row" }, text, h("button", { class:"add-btn", type:"submit", text:"Add" })),
     h("label", { class:"anon" }, anon, " Anonymous"));
@@ -2332,6 +2521,7 @@ function fillStage(p){
     }
   }
   $("stageStat").textContent = stageStat(p);
+  const hs = $("helmSlot"); if (hs){ const hb = p === 2 || p === 3 ? helmBar() : null; hs.replaceChildren(...(hb ? [hb] : [])); }
   const sb = stage.querySelector(".sort-btn");
   if (sb){ sb.textContent = S.sortVotes ? "Sorted by votes ✓" : "Sort by votes ⇅"; sb.setAttribute("aria-pressed", String(!!S.sortVotes)); }
   if (p >= 3) crewNames();
@@ -2363,7 +2553,7 @@ function stageStat(p){
 }
 let showMoreProblems = false; // this tab only
 function stageContent(p){
-  if (p === 0) return [...whereWeLeftOff(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
+  if (p === 0) return [...whereWeLeftOff(), S.captain ? h("p", { class:"muted" }, "⎈ Captain this retro: ", h("b", { text: S.captain })) : null, ...checkinSection(), ...safetySection(), ...bottleSection(), h("h3", { text:"Crew" }), h("div", { class:"crew" }, people().slice(0, 40).map(x =>
     h("span", { class:"crew-chip" }, h("span", { class:"dot", style:`background:${x.color}` }), x.id === me.id ? `${x.name} (you)` : x.name)))];
   if (p === 1){
     const mine = S.cards.filter(c => myCards.has(c.id)).reverse();
@@ -2391,10 +2581,163 @@ function stageContent(p){
       h("section", {}, h("h3", { class:"col-h" }, "★ Action items ", h("span", { class:"count-pill", text:`${acts.length} of ${C.MAX_ACTIONS}` })), actList)
     ];
   }
-  if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }), ...nextStarSection()];
-  return [...(S.star ? starCheckSection("harbor") : []), h("h3", { class:"col-h", text:"★ Action items" }),
+  const copyActs = acts.length ? copyButton(() => ordersText(S.cards.filter(c => c.scraped).map(c => ({ text: c.action || c.text, owner: c.owner, due: c.due, done: c.done ? true : null })), S.ship)) : null;
+  if (S.landed) return [h("p", { class:"docked", text:`⚓ ${S.ship || "The ship"} is docked. This voyage is saved in the Logbook.` }), voyageSummary(),
+    acts.length ? h("h3", { class:"col-h", text:"★ Action items" }) : null,
+    acts.length ? h("p", { class:"muted", text:"Owners can open this room any day before the next retro and mark their action done." }) : null,
+    copyActs, acts.length ? actList : null, ...nextStarSection(), ...captainSection(), ...bottleSection()];
+  return [...(S.star ? starCheckSection("harbor") : []), ...rotiSection(), h("h3", { class:"col-h", text:"★ Action items" }),
+    copyActs,
     noOwner ? h("p", { class:"warn", role:"note", text:`⚠ ${plural(noOwner, "action item")} ${noOwner === 1 ? "has" : "have"} no owner. ${isFac() ? "Use Edit to pick one." : "Unowned actions rarely get done."}` }) : null,
     actList];
+}
+/* Voyage summary after Save (demo review 2026-12-06): the end score of this retro, everyone sees it.
+   Team level only: shares of the crew and the final speed, never names, never a live counter.
+   Compared with the last saved voyage when there is one. */
+function voyageSummary(){
+  const hNow = retroHealth(S, C, people().length);
+  const prev = [...(team.sessions || [])].reverse().find(v => v.id !== S.id && v.health);
+  const pct = x => x == null ? null : Math.round(x * 100);
+  const cmp = (now, before) => before == null || now == null ? "" : now > before ? ` (up from ${before}%)` : now < before ? ` (down from ${before}%)` : " (same as last time)";
+  const wrote = pct(hNow.voices), voted = pct(hNow.present ? hNow.voters / hNow.present : null);
+  const pw = prev ? pct(prev.health.voices) : null, pv = prev && prev.health.present ? pct(prev.health.voters / prev.health.present) : null;
+  const items = [
+    wrote != null ? `${wrote}% of the crew wrote a card${cmp(wrote, pw)}` : null,
+    voted != null ? `${voted}% voted${cmp(voted, pv)}` : null,
+    `${plural(hNow.actionsOwned, "action")} with an owner`,
+  ].filter(Boolean);
+  return h("div", { class:"voy-sum", role:"note" }, h("b", { text:"Voyage summary" }), h("ul", {}, items.map(t => h("li", { text: t }))));
+}
+/* Dock: check in. One tap, optional word, shown with no names */
+let ciT = null;
+function checkinSection(){
+  const mine = (S.checkins || {})[anonId()] || null;
+  const send = (w, word) => dispatch({ type:"checkin", k: anonId(), w, word });
+  const btns = h("div", { class:"votebar", role:"group", "aria-label":"Your weather today" }, WEATHER.map(([k, name, col]) =>
+    h("button", { class:"btn small", type:"button", "data-fk":"ci-" + k, "aria-pressed": String(mine?.w === k),
+      onclick: () => send(mine?.w === k ? null : k, mine?.word || "") }, h("span", { class:"wx", style:`--wx:${col}`, "aria-hidden":"true" }), name)));
+  const word = h("input", { class:"textin word-in", "data-fk":"ciword", maxlength:24, placeholder:"One word (optional)", "aria-label":"One word about today (optional)", value: mine?.word || "", disabled: !mine });
+  word.oninput = () => { clearTimeout(ciT); ciT = setTimeout(() => mine && send(mine.w, word.value), 400); };
+  const words = Object.values(S.checkins || {}).map(c => c.word).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return [h("div", { class:"checkin" },
+    h("h3", { text:"Check in" }),
+    h("p", { class:"muted", text:"What weather are you bringing today? Each answer hoists a pennant on the ship. Names are never shown." }),
+    btns, word,
+    words.length ? h("p", { class:"words muted", text: words.join(" · ") }) : null)];
+}
+/* Rotating captain (discovery idea 8). After Save, the facilitator picks who runs the next retro:
+   the app suggests whoever has captained least, and copies the facilitator link to hand over. */
+function captainCounts(){ const n = {}; for (const v of team.sessions) if (v.captain) n[v.captain.toLowerCase()] = (n[v.captain.toLowerCase()] || 0) + 1; return n; }
+function suggestCaptain(){
+  const n = captainCounts(), cur = S.nextCaptain;
+  const crew = people().filter(p => p.name && p.id !== me.id && p.name !== cur);
+  if (!crew.length) return;
+  const least = Math.min(...crew.map(p => n[p.name.toLowerCase()] || 0));
+  dispatch({ type:"nextCaptain", name: pick(crew.filter(p => (n[p.name.toLowerCase()] || 0) === least)).name });
+}
+function captainSection(){
+  const nc = S.nextCaptain;
+  if (!isFac()) return nc ? [h("h3", { text:"Next captain" }), h("p", {}, "⎈ ", h("b", { text: nc === me.name ? "You" : nc }), " will run the next retro.")] : [];
+  const out = [h("h3", { text:"Next captain (optional)" }),
+    h("p", { class:"muted", text:"Running the retro in turns spreads ownership. The suggestion is whoever has captained least." })];
+  const row = h("div", { class:"votebar" },
+    h("button", { class:"btn small", type:"button", text: nc ? "Suggest someone else" : "Suggest a captain", onclick: suggestCaptain }),
+    nc ? h("button", { class:"btn small ghost", type:"button", text:"Keep me", onclick: () => dispatch({ type:"nextCaptain", name: null }) }) : null);
+  out.push(row);
+  if (nc){
+    out.push(h("p", {}, "⎈ ", h("b", { text: nc }), " runs the next retro."),
+      copyButton(() => `${nc}, you're the captain of our next retro. This link opens it as facilitator, so keep it private: ${facLink()}`, `Copy captain's link for ${nc}`));
+  }
+  return out;
+}
+/* Worth the voyage? (discovery idea 7: Derby & Larsen's Return on Time Invested). Harbor, before Save. */
+const ROTI_WORDS = ["a waste of time", "not really worth it", "worth it", "a good use of time", "very worth it"];
+function rotiSection(){
+  const mine = (S.roti || {})[anonId()] || null, avg = avgOf(S.roti);
+  return [h("h3", { text:"Worth the voyage?" }),
+    h("p", { class:"muted", text:"Was this retro worth your time? Anonymous: one tap, only the average is kept." }),
+    scaleButtons("Was this retro worth your time", "rt", mine, v => dispatch({ type:"roti", k: anonId(), v }), ROTI_WORDS),
+    isFac() ? h("p", { class:"muted", text: avg == null ? `The average shows once ${MIN_ANON} people answered.` : `Average so far: ${avg.toFixed(1)} of 5 (only you see this). It is saved with the voyage.` }) : null];
+}
+/* Pass the helm (discovery idea 6). In Navigate and Set course the facilitator hands the word to one
+   person at a time: random, people who haven't had it yet first. Everyone sees who and a calm glass. */
+function passHelm(){
+  const crew = people(), had = new Set(S.helmHad || []), cur = S.helm?.pid;
+  let pool = crew.filter(p => !had.has(p.id) && p.id !== cur);
+  if (!pool.length) pool = crew.filter(p => p.id !== cur);
+  if (!pool.length) return;
+  const p = pick(pool);
+  dispatch({ type:"helm", pid: p.id, name: p.name || "?", at: Date.now(), min: C.HELM_MIN });
+}
+function helmLeft(){ const hm = S.helm; return hm ? Math.round((hm.at + (hm.min || 2) * 60000 - Date.now()) / 1000) : 0; }
+const helmTime = left => left >= 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "time's up";
+function helmBar(){
+  const hm = S.helm, fac = isFac();
+  if (!hm && !fac) return null;
+  if (!hm) return h("div", { class:"helm" }, h("span", { class:"muted", text:"Talking it through? Hand the word to one person at a time." }),
+    h("button", { class:"btn small", type:"button", text:"⎈ Pass the helm", onclick: passHelm }));
+  const left = helmLeft();
+  return h("div", { class:"helm", role:"status" },
+    h("span", {}, "⎈ ", h("span", { class:"who", text: hm.pid === me.id ? "You have" : hm.name + " has" }), " the helm"),
+    h("span", { class:"t" + (left < 0 ? " over" : ""), id:"helmTime", text: helmTime(left) }),
+    fac ? h("button", { class:"btn small", type:"button", text:"Pass on", onclick: passHelm }) : null,
+    fac ? h("button", { class:"btn small ghost", type:"button", text:"Done", onclick: () => dispatch({ type:"helm", pid: null }) }) : null);
+}
+function tickHelm(){
+  const t = $("helmTime"); if (!t || !S.helm) return;
+  const left = helmLeft(), txt = helmTime(left);
+  if (t.textContent !== txt){ t.textContent = txt; t.classList.toggle("over", left < 0); }
+}
+/* Safety check (discovery idea 5, Derby & Larsen, Mike Cohn). Off by default, turned on in Tune. */
+function scaleButtons(label, fk, mine, send, words){
+  return h("div", { class:"votebar", role:"group", "aria-label": label }, [1,2,3,4,5].map(n =>
+    h("button", { class:"btn small", type:"button", "data-fk": fk + n, "aria-pressed": String(mine === n), title: words[n - 1], "aria-label": `${n}: ${words[n - 1]}`, text: String(n),
+      onclick: () => send(mine === n ? null : n) })), h("span", { class:"muted", text: mine ? words[mine - 1] : `1 ${words[0]} · 5 ${words[4]}` }));
+}
+const SAFETY_WORDS = ["not safe at all", "a little unsafe", "somewhat safe", "safe", "completely safe"];
+function safetySection(){
+  if (!C.SAFETY_CHECK) return [];
+  const mine = (S.safety || {})[anonId()] || null, avg = avgOf(S.safety);
+  const out = [h("h3", { text:"Safety check" }),
+    h("p", { class:"muted", text:"How safe do you feel to speak openly in this retro today? Anonymous: only the average reaches the facilitator." }),
+    scaleButtons("Safety check", "sf", mine, v => dispatch({ type:"safety", k: anonId(), v }), SAFETY_WORDS)];
+  if (isFac()){
+    if (avg == null) out.push(h("p", { class:"muted", text:`The average shows once ${MIN_ANON} people answered, so nobody can be picked out.` }));
+    else {
+      out.push(h("p", {}, "Average: ", h("b", { text: avg.toFixed(1) }), h("span", { class:"muted", text:" of 5 (only you see this)" })));
+      if (avg < 3) out.push(h("p", { class:"warn", role:"note", text:"Low. Cards anonymous by default and silent writing in Sail help people speak up. Consider spending part of this retro on why." }),
+        C.ANON_DEFAULT ? h("p", { class:"muted", text:"Cards are already anonymous by default." })
+          : h("button", { class:"btn small", type:"button", text:"Make cards anonymous by default", onclick: () => { C.ANON_DEFAULT = true; renderParams(); pushConfig(); } }));
+    }
+  }
+  return out;
+}
+/* Message in a bottle (discovery idea 4): between retros and at the Dock, anyone can drop a card.
+   It is anonymous and sealed (nobody can read it) until Sail starts. It adds no speed. */
+let bottleType = null, bottleDraft = "";
+function bottleSection(){
+  const waiting = (team.bottles || []).length;
+  const note = h("p", { class:"type-note", role:"alert", hidden:true, text:"Pick a card type first." });
+  const seg = h("div", { class:"votebar", role:"group", "aria-label":"Bottle card type" }, TYPES.map(([t, name]) =>
+    h("button", { class:"btn small", type:"button", "data-fk":"bt-" + t, "aria-pressed": String(bottleType === t), text: name,
+      onclick: e => { bottleType = bottleType === t ? null : t; note.hidden = true;
+        e.currentTarget.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.fk === "bt-" + bottleType))); } })));
+  const text = h("input", { class:"textin", "data-fk":"bottleText", maxlength:200, placeholder:"Thought of something for the retro?", "aria-label":"Message in a bottle", autocomplete:"off", value: bottleDraft });
+  text.oninput = () => { bottleDraft = text.value; };
+  const form = h("form", {}, text, h("button", { class:"btn small primary", type:"submit", text:"Seal it" }));
+  form.onsubmit = e => {
+    e.preventDefault();
+    const v = text.value.trim(); if (!v) return;
+    if (!bottleType){ note.hidden = false; return; }
+    text.value = bottleDraft = ""; // cleared first: the re-render keeps whatever the focused box holds
+    dispatch({ type:"bottle.add", card: { ...makeCard(bottleType, v, null, null, true), bottle: true } });
+    plainToast("Sealed. It washes aboard when Sail starts.");
+  };
+  return [h("div", { class:"bottle" },
+    h("h3", { text:"Message in a bottle" }),
+    h("p", { class:"muted", text: (S.landed ? "Before the next retro, " : "Before Sail, ") + "drop a card whenever you think of it. It is anonymous and stays sealed until Sail starts." +
+      (waiting ? ` ${plural(waiting, "bottle")} waiting.` : "") }),
+    seg, note, form)];
 }
 /* Dock: the star check and last retro's action items, above the crew list */
 function whereWeLeftOff(){
@@ -2405,9 +2748,9 @@ function whereWeLeftOff(){
 function prevActionsSection(){
   const list = S.prevActions || [];
   if (!list.length) return [];
-  return [h("h3", { text:"Last retro's action items" }), h("ul", { class:"prev" }, list.map(x => h("li", { class:"prev-item" },
-    h("span", { class:"grow" }, x.text, h("span", { class:"muted", text: (x.owner ? ` · ${x.owner}` : " · no owner") + (x.problem && x.problem !== x.text ? ` · for “${x.problem}”` : "") })),
-    isFac()
+  return [h("h3", { text:"Last retro's action items" }), copyButton(() => ordersText(list, S.ship)), h("ul", { class:"prev" }, list.map(x => h("li", { class:"prev-item" },
+    h("span", { class:"grow" }, x.text, h("span", { class:"muted", text: (x.owner ? ` · ${x.owner}` : " · no owner") + ` · ${dueText(x.due)}` + (x.problem && x.problem !== x.text ? ` · for “${x.problem}”` : "") })),
+    isFac() || isMine(x.owner)
       ? h("span", { class:"votebar", role:"group", "aria-label":`Result: ${x.text}` },
           h("button", { class:"btn small", type:"button", "data-fk":"pd" + x.id, "aria-pressed": String(x.done === true), text:"Done",
             onclick: () => dispatch({ type:"prevAction.mark", id: x.id, done: x.done === true ? null : true }) }),
@@ -2460,12 +2803,16 @@ function tile(c, mode){
       h("button", { type:"button", "data-fk":"m" + c.id, "aria-label":`Remove my vote: ${c.text}`, text:"−", disabled: !mine, onclick: () => myVote(c.id, -1) }),
       h("span", { class:"n", "aria-label":`${plural(total, "vote")}, ${mine} yours` },
         h("b", { text: String(total) }),
-        h("span", { class:"pips", "aria-hidden":"true" }, Array.from({ length: C.MAX_VOTES_PER_CARD }, (_, i) => h("i", { class: i < mine ? "on" : null })))),
+        h("small", { class:"yours", "aria-hidden":"true", text: mine ? `${mine} yours` : "" })),
       h("button", { type:"button", "data-fk":"p" + c.id, "aria-label":`Vote: ${c.text}`, text:"+", disabled: !canVote(c, me.id, 1), onclick: () => myVote(c.id, +1) })));
-    if (isFac() && !c.scraped) meta.prepend(moveSelect(c), removeButton(c));
+    if (isFac() && !c.scraped) meta.prepend(...(expandOn() && removeId !== c.id ? [cardMenu(c)] : [moveSelect(c), removeButton(c)]));
   } else if (isAct){
     if (isFac() && editId === c.id){ li.append(actionForm(c)); return li; }
-    meta.append(c.owner ? h("span", { text:`Owner: ${c.owner}` }) : h("span", { class:"warn-t", text:"⚠ No owner" }));
+    meta.append(c.owner ? h("span", { text:`Owner: ${c.owner}` }) : h("span", { class:"warn-t", text:"⚠ No owner" }), h("span", { class:"muted", text: dueText(c.due) }));
+    if (S.landed && (isFac() || isMine(c.owner)))
+      meta.append(h("button", { class:"btn small", type:"button", "data-fk":"dn" + c.id, "aria-pressed": String(c.done === true), "aria-label":`Done: ${c.action || c.text}`,
+        text: c.done ? "Done ✓" : "Mark done", onclick: () => dispatch({ type:"action.done", cardId: c.id, done: !c.done }) }));
+    else if (c.done) meta.append(h("span", { class:"done-t", text:"Done ✓" }));
     if (isFac()) meta.append(h("button", { class:"btn small", type:"button", "data-fk":"e" + c.id, "aria-label":`Edit action: ${c.action || c.text}`, text:"Edit",
       onclick: () => { editId = c.id; delete drafts[c.id]; renderStage(); } }));
   } else {
@@ -2531,6 +2878,17 @@ function removeButton(c){
     h("button", { class:"btn small danger", type:"button", "data-fk":"rmy" + c.id, text:"Remove", onclick: () => dispatch({ type:"card.remove", cardId: c.id }) }),
     h("button", { class:"btn small ghost", type:"button", "data-fk":"rmn" + c.id, text:"Keep", onclick: () => { removeId = null; renderStage(); } }));
 }
+/* Expanded Navigate: compact cards keep one narrow ⋯ menu (move or remove), like most retro boards, so the text keeps its room */
+function cardMenu(c){
+  const sel = h("select", { class:"move-sel card-menu", "data-fk":"cm" + c.id, "aria-label":`Card actions: ${c.text}`, title:"Move or remove this card" },
+    h("option", { value:"", text:"⋯" }), TYPES.filter(([t]) => t !== c.type).map(([t, name]) => h("option", { value:t, text:`Move to ${name}` })),
+    h("option", { value:"-remove", text:"Remove card" }));
+  sel.onchange = () => {
+    if (sel.value === "-remove"){ removeId = c.id; renderStage(); }
+    else if (sel.value) dispatch({ type:"retype", cardId: c.id, to: sel.value });
+  };
+  return sel;
+}
 function moveSelect(c){
   const sel = h("select", { class:"move-sel", "data-fk":"mv" + c.id, "aria-label":`Move to another column: ${c.text}`, title:"Move to another column" },
     h("option", { value:"", text:"Move ⇄" }), TYPES.filter(([t]) => t !== c.type).map(([t, name]) => h("option", { value:t, text:name })));
@@ -2547,11 +2905,11 @@ function crewNames(){
   if (dl.dataset.k !== names.join("|")){ dl.dataset.k = names.join("|"); dl.replaceChildren(...names.map(n => h("option", { value:n }))); }
 }
 function actionForm(c){
-  const d = drafts[c.id] ||= { text: c.action || "", owner: c.owner || "" };
+  const d = drafts[c.id] ||= { text: c.action || "", owner: c.owner || "", due: c.due || "" };
   const save = () => {
     const text = d.text.trim(); if (!text){ act.focus(); return; }
     delete drafts[c.id]; editId = null;
-    dispatch({ type:"action.set", cardId: c.id, text, owner: d.owner.trim().replace(/\s+/g, " ") || null });
+    dispatch({ type:"action.set", cardId: c.id, text, owner: d.owner.trim().replace(/\s+/g, " ") || null, due: d.due || null });
   };
   const cancel = () => { delete drafts[c.id]; editId = null; renderStage(); };
   const keys = e => { if (e.key === "Enter"){ e.preventDefault(); save(); } else if (e.key === "Escape" && c.scraped){ e.preventDefault(); e.stopPropagation(); cancel(); } };
@@ -2559,9 +2917,11 @@ function actionForm(c){
     placeholder: "★ What will we do?", "aria-label":`Action for: ${c.text}` });
   const own = h("input", { type:"text", class:"own-in", "data-fk":"ao" + c.id, maxlength:40, autocomplete:"off", list:"crewNames", value: d.owner,
     placeholder:"Owner", "aria-label":`Owner of the action for: ${c.text}` });
-  act.oninput = () => { d.text = act.value; }; own.oninput = () => { d.owner = own.value; };
+  const due = h("input", { type:"date", class:"due-in", "data-fk":"ad" + c.id, value: d.due, "aria-label":`Due date for: ${c.text}`,
+    title:"By when? Leave empty for: by the next retro" });
+  act.oninput = () => { d.text = act.value; }; own.oninput = () => { d.owner = own.value; }; due.onchange = () => { d.due = due.value; };
   act.onkeydown = keys; own.onkeydown = keys;
-  return h("div", { class:"act-row" }, act, own,
+  return h("div", { class:"act-row" }, act, own, due,
     h("button", { class:"btn small primary", type:"button", "data-fk":"as" + c.id, text: c.scraped ? "Save" : "Add action", onclick: save }),
     c.scraped ? h("button", { class:"btn small ghost", type:"button", text:"Cancel", onclick: cancel }) : null,
     c.scraped ? h("button", { class:"btn small ghost", type:"button", "aria-label":`Remove the action for: ${c.text}`, text:"Remove action",
@@ -2603,8 +2963,9 @@ function nextRetro(){
   const summary = currentSummary();
   const ns = S.nextStar || {};
   const star = ns.text || (ns.rock ? `“${ns.rock}” stays gone` : "");
-  const prevActions = S.cards.filter(c => c.scraped).map(c => ({ id: c.id, text: c.action || c.text, problem: c.text, owner: c.owner || null, done: null }));
+  const prevActions = S.cards.filter(c => c.scraped).map(c => ({ id: c.id, text: c.action || c.text, problem: c.text, owner: c.owner || null, due: c.due || null, done: c.done ? true : null }));
   const session = newSession({ ship: nextShipName(S.ship), star, starRock: ns.rock || null, prevActions });
+  if (S.nextCaptain) session.captain = S.nextCaptain;
   const sessions = S.landed ? team.sessions : [...team.sessions, summary]; // already saved when the ship docked
   dispatch({ type:"session.next", sessions, session, trends: { fixesHeld: fixesHeldTrend(sessions) } });
 }
@@ -2961,12 +3322,17 @@ function frame(now){
     needle.setAttribute("transform", `rotate(${-90 + f*180} 50 52)`);
     targetTick.setAttribute("transform", `rotate(${-90 + ft*180} 50 52) translate(0,-2)`);
     gaugeArc.setAttribute("stroke-dasharray", `${f*100} 100`);
-    gaugeArc.setAttribute("stroke", f >= .75 ? "var(--zone-green)" : f >= .3 ? "var(--zone-yellow)" : "var(--zone-red)");
+    // First minute of Sail: people are still typing their first card, so a low share is not a quiet team yet.
+    // Show the gauge neutral instead of red (the speed itself is unchanged).
+    const warming = S.phase === 1 && S.phaseStartedAt && Date.now() - S.phaseStartedAt < 60000 && f < .3;
+    gaugeArc.setAttribute("stroke", warming ? "rgba(255,255,255,.45)" : f >= .75 ? "var(--zone-green)" : f >= .3 ? "var(--zone-yellow)" : "var(--zone-red)");
     $("knots").textContent = speed.toFixed(1);
-    $("band").textContent = f >= .75 ? "Full sail" : f >= .3 ? "Picking up speed" : "Barely moving";
+    const docked = S.phase === 4 && S.harborEnergy != null; // speed is locked at the Harbor, so "picking up" would be wrong
+    $("band").textContent = docked ? (f >= .75 ? "Arrived at full sail" : f >= .3 ? "Arrived at a steady pace" : "Arrived barely moving")
+      : warming ? "Setting sail" : f >= .75 ? "Full sail" : f >= .3 ? "Picking up speed" : "Barely moving";
   }
   if (now - lastSample > 1000){ lastSample = now; sample(); }
-  tickTimer();
+  tickTimer(); tickHelm();
   requestAnimationFrame(frame);
 }
 function sample(){
@@ -3085,7 +3451,7 @@ async function init(){
 }
 
 function rebuildAll(){
-  recompute(); renderBarnacles(); renderRocks(); renderStars(); renderTitle(); renderPhase(); renderStage(true); renderModal(); syncSilent(); applySpeedoVisibility(); renderParams();
+  recompute(); renderPennants(); renderBarnacles(); renderRocks(); renderStars(); renderTitle(); renderPhase(); renderStage(true); renderModal(); syncSilent(); applySpeedoVisibility(); renderParams();
 }
 function start(){
   document.body.classList.add("aboard");
