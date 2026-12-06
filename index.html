@@ -1122,7 +1122,7 @@ function retroHealth(s, cfg = C, roomNow = 0){
     held: done.filter(a => !probs.some(c => cardTexts(c).some(t => similar(t, a.problem || a.text)))).length,
     returned: s.cards.filter(c => c.returned).map(c => ({ text: c.text, streak: c.returned.streak })),
     sea: computeSea(s.cards, cfg).word,
-    safety: avgOf(s.safety),
+    safety: avgOf(s.safety), roti: avgOf(s.roti),
     helmed: (s.helmHad || []).length
   };
 }
@@ -1345,9 +1345,10 @@ function apply(a, local){
       if (a.pid && !local) announce(`${a.name} has the helm`);
       break;
     }
-    case "safety": {
-      S.safety ||= {};
-      if (a.v >= 1 && a.v <= 5) S.safety[a.k] = a.v; else delete S.safety[a.k];
+    case "safety": case "roti": {
+      const key = a.type === "roti" ? "roti" : "safety";
+      S[key] ||= {};
+      if (a.v >= 1 && a.v <= 5) S[key][a.k] = a.v; else delete S[key][a.k];
       renderStage();
       break;
     }
@@ -2193,6 +2194,7 @@ const TREND_SERIES = [
 /* 1 to 5 answers, averaged (safety check, worth it) */
 const SCORE_SERIES = [
   { key:"safety", label:"Safety check (1 to 5)", color:"#c9a2f2", val: h => h.safety ?? null },
+  { key:"roti", label:"Worth the voyage (1 to 5)", color:"#7cc8f0", val: h => h.roti ?? null },
 ];
 function trendWord(vals, band = .05){
   const v = vals.filter(x => x != null); if (v.length < 2) return "";
@@ -2569,7 +2571,7 @@ function stageContent(p){
     acts.length ? h("h3", { class:"col-h", text:"★ Action items" }) : null,
     acts.length ? h("p", { class:"muted", text:"Owners can open this room any day before the next retro and mark their action done." }) : null,
     copyActs, acts.length ? actList : null, ...nextStarSection(), ...bottleSection()];
-  return [...(S.star ? starCheckSection("harbor") : []), h("h3", { class:"col-h", text:"★ Action items" }),
+  return [...(S.star ? starCheckSection("harbor") : []), ...rotiSection(), h("h3", { class:"col-h", text:"★ Action items" }),
     copyActs,
     noOwner ? h("p", { class:"warn", role:"note", text:`⚠ ${plural(noOwner, "action item")} ${noOwner === 1 ? "has" : "have"} no owner. ${isFac() ? "Use Edit to pick one." : "Unowned actions rarely get done."}` }) : null,
     actList];
@@ -2590,6 +2592,15 @@ function checkinSection(){
     h("p", { class:"muted", text:"What weather are you bringing today? Each answer hoists a pennant on the ship. Names are never shown." }),
     btns, word,
     words.length ? h("p", { class:"words muted", text: words.join(" · ") }) : null)];
+}
+/* Worth the voyage? (discovery idea 7: Derby & Larsen's Return on Time Invested). Harbor, before Save. */
+const ROTI_WORDS = ["a waste of time", "not really worth it", "worth it", "a good use of time", "very worth it"];
+function rotiSection(){
+  const mine = (S.roti || {})[anonId()] || null, avg = avgOf(S.roti);
+  return [h("h3", { text:"Worth the voyage?" }),
+    h("p", { class:"muted", text:"Was this retro worth your time? Anonymous: one tap, only the average is kept." }),
+    scaleButtons("Was this retro worth your time", "rt", mine, v => dispatch({ type:"roti", k: anonId(), v }), ROTI_WORDS),
+    isFac() ? h("p", { class:"muted", text: avg == null ? `The average shows once ${MIN_ANON} people answered.` : `Average so far: ${avg.toFixed(1)} of 5 (only you see this). It is saved with the voyage.` }) : null];
 }
 /* Pass the helm (discovery idea 6). In Navigate and Set course the facilitator hands the word to one
    person at a time: random, people who haven't had it yet first. Everyone sees who and a calm glass. */
