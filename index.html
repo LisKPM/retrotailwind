@@ -232,6 +232,8 @@ ul.cards{list-style:none;margin:0;padding:0 0 6px}
 .card p{margin:0 0 6px;word-break:break-word}
 .meta{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ui-muted);flex-wrap:wrap}
 .meta .author{flex:1;min-width:80px}
+/* Navigate: no author shown (silent writing), so the hover tools and the vote share one line and cards stay short (demo review 2026-12-06) */
+.meta .author:empty{min-width:0}
 .vote{display:flex;align-items:center;gap:6px}
 .vote button{width:34px;height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);cursor:pointer;font-size:17px;line-height:1}
 .vote button:hover:not(:disabled){background:rgba(255,255,255,.18)}
@@ -3153,7 +3155,9 @@ function frame(now){
     gaugeArc.setAttribute("stroke-dasharray", `${f*100} 100`);
     gaugeArc.setAttribute("stroke", f >= .75 ? "var(--zone-green)" : f >= .3 ? "var(--zone-yellow)" : "var(--zone-red)");
     $("knots").textContent = speed.toFixed(1);
-    $("band").textContent = f >= .75 ? "Full sail" : f >= .3 ? "Picking up speed" : "Barely moving";
+    const docked = S.phase === 4 && S.harborEnergy != null; // speed is locked at the Harbor, so "picking up" would be wrong
+    $("band").textContent = docked ? (f >= .75 ? "Arrived at full sail" : f >= .3 ? "Arrived at a steady pace" : "Arrived barely moving")
+      : f >= .75 ? "Full sail" : f >= .3 ? "Picking up speed" : "Barely moving";
   }
   if (now - lastSample > 1000){ lastSample = now; sample(); }
   tickTimer();
