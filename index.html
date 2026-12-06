@@ -617,6 +617,7 @@ ul.checklist li.done .tick{background:var(--wind);color:#0b1a2c;border-color:tra
   <div class="panel-body">
     <div class="tune-actions">
       <button class="btn small" id="simBtn" aria-pressed="false" data-tip="Adds fake people who write cards and vote, so you can try the app alone. Press again to stop.">Simulate team</button>
+      <button class="btn small" id="simPause" hidden aria-pressed="false" data-tip="Freezes the fake team so you can talk. Press again to carry on.">Pause</button>
       <button class="btn small" id="silentBtn" data-tip="Starts the silent writing timer for everyone. Names on new cards stay hidden until it ends.">Start silent writing</button>
       <button class="btn small" id="exampleBtn" data-tip="Fills the board with sample cards for a demo. Replaces the cards already there.">Load example cards</button>
       <button class="btn small" id="clearBtn" data-tip="Removes every card in this retro, for everyone. It can't be undone.">Clear cards</button>
@@ -766,7 +767,7 @@ async function sha(s){
    The facilitator's values are shared with the whole room.
    ================================================================ */
 const DEFAULTS = {
-  CONFIG_V: 4,
+  CONFIG_V: 5,
   BASE_DRIFT: 1, MAX_SPEED: 14,
   W_VOICES: 0.6, W_VOTES: 0.4, W_ACTIONS: 0,
   VOICE_1: 0.6, VOICE_2: 0.25, VOICE_3: 0.15,
@@ -775,7 +776,7 @@ const DEFAULTS = {
   TAU: 2.5, MAX_ACCEL: 2.5,
   VOTES_PER_PERSON: 5, MAX_VOTES_PER_CARD: 3, SILENT_TIMER_MIN: 3, SHOW_SPEEDOMETER: true,
   MAX_EFFECTS: 4, MAX_BARNACLE_SPRITES: 12, MAX_ROCK_SPRITES: 5, TOAST_MERGE_MS: 2000, HISTORY_MINUTES: 10, SCENE_SPEED_SCALE: 14,
-  SIM_PEOPLE: 20, SIM_ACTIONS_PER_MIN: 40, SIM_ANON_RATE: 0.15, SIM_QUIET_RATE: 0.15,
+  SIM_PEOPLE: 8, SIM_ACTIONS_PER_MIN: 10, SIM_ANON_RATE: 0.15, SIM_QUIET_RATE: 0.15,
   SAIL_MIN: 7, NAV_MIN: 5, COURSE_MIN: 10, HARBOR_MIN: 5
 };
 /* Tune shows only retro rules and demo tools (Lis, 2026-11-18). The speed and sea
@@ -787,8 +788,8 @@ const PARAMS = [
   ["SILENT_TIMER_MIN","Silent writing (min)",.5,15,.5,"Length of the silent writing timer in Sail. Names on new cards stay hidden until it ends, so quieter people write without pressure. 3 to 5 minutes is typical."],
   ["SHOW_SPEEDOMETER","Show speedometer","bool",0,0,"Untick to hide the speedometer for everyone, for example with a new team that might read it as a score. Speed is still saved in the Logbook."],
   ["Demo (fake data)"],
-  ["SIM_PEOPLE","Simulated people",1,40,1,"Demo only. How many fake people join when you press Simulate team."],
-  ["SIM_ACTIONS_PER_MIN","Actions per minute",5,300,5,"Demo only. How fast the fake people add cards, vote and own actions. Higher makes a busier demo."],
+  ["SIM_PEOPLE","Simulated people",1,40,1,"Demo only. How many fake people join when you press Simulate team. They arrive one by one, a few seconds apart."],
+  ["SIM_ACTIONS_PER_MIN","Actions per minute",2,300,1,"Demo only. How many cards or votes the whole fake team adds per minute. 10 is a calm, real retro pace."],
   ["SIM_ANON_RATE","Anonymous card rate",0,1,.05,"Demo only. Share of fake cards posted anonymously. 0.15 is about 1 in 7."],
   ["SIM_QUIET_RATE","Quiet people",0,1,.05,"Demo only. Share of fake people who add no cards and few votes, to see how speed reacts to a quiet crew."],
 ];
@@ -805,6 +806,8 @@ function loadConfig(cfg){
   if ((c.CONFIG_V || 0) < 3) ["W_VOICES","W_VOTES","W_ACTIONS","RETURN_CAP"].forEach(k => delete c[k]);
   // v4: Sail 60 / Navigate 40. Action items no longer add speed: speed is participation only
   if ((c.CONFIG_V || 0) < 4) ["W_VOICES","W_VOTES","W_ACTIONS"].forEach(k => delete c[k]);
+  // v5: calm demo pace (Lis, 2026-12-06): 8 people, about one card or vote every 6 seconds
+  if ((c.CONFIG_V || 0) < 5) ["SIM_PEOPLE","SIM_ACTIONS_PER_MIN"].forEach(k => delete c[k]);
   for (const k of OLD_SPEED_KEYS) if (!(k in DEFAULTS)) delete c[k];
   for (const k of Object.keys(c)) if (!TUNABLE.has(k)) delete c[k]; // locked: always the defaults
   return {...DEFAULTS, ...c, CONFIG_V: DEFAULTS.CONFIG_V};
@@ -1344,7 +1347,7 @@ function apply(a, local){
       C = loadConfig(a.config); team.config = C;
       if (!local) renderParams();
       recompute(); renderStage(); renderBarnacles(); renderRocks(); applySpeedoVisibility();
-      if (!local && simTimer) ensureSims(C.SIM_PEOPLE);
+      if (simTimer){ if (sims.length > C.SIM_PEOPLE) ensureSims(C.SIM_PEOPLE); else simJoin(); }
       break;
     case "cards.replace":
       S.cards = a.cards; S.peakEnergy = 0; rebuildCards();
@@ -2648,7 +2651,14 @@ const TEXTS = {
   rock: ["Prod outage on Tuesday","Requirements changed mid-sprint","Staging was down 2 days","Blocked on API keys from vendor","Release slipped","Flaky e2e tests blocked merges"],
   barnacle: ["PR descriptions too thin","Too many meetings Thursday","Tickets missing acceptance criteria","Slow feedback from QA","Forgot to update the board","Onboarding doc is stale","Retro actions not followed up","Estimates were optimistic"]
 };
-let simTimer = null;
+let simTimer = null, simPaused = false, simJoinTimer = null;
+/* People board one by one, a few seconds apart, like a real room filling up */
+function simJoin(){
+  clearTimeout(simJoinTimer); simJoinTimer = null;
+  if (!simTimer) return;
+  if (!simPaused && sims.length < C.SIM_PEOPLE) ensureSims(sims.length + 1);
+  if (sims.length < C.SIM_PEOPLE) simJoinTimer = setTimeout(simJoin, 2500 + Math.random() * 2500);
+}
 function ensureSims(n){
   while (sims.length < n){
     const i = sims.length;
@@ -2700,14 +2710,21 @@ function simStep(){
 }
 function scheduleSim(){
   const base = 60000 / C.SIM_ACTIONS_PER_MIN;
-  simTimer = setTimeout(() => { simStep(); scheduleSim(); }, base * (.3 + Math.random()*1.4));
+  simTimer = setTimeout(() => { if (!simPaused) simStep(); scheduleSim(); }, base * (.7 + Math.random()*.6));
 }
 function toggleSim(){
   const on = !simTimer;
   $("simBtn").setAttribute("aria-pressed", on);
   $("simBtn").textContent = on ? "Stop simulation" : "Simulate team";
-  if (on){ ensureSims(C.SIM_PEOPLE); scheduleSim(); if (S.phase === 0) plainToast(S.star ? "Simulated people vote on the star now, add cards in Sail and vote in Navigate" : "Simulated people add cards in Sail and vote in Navigate"); }
-  else { clearTimeout(simTimer); simTimer = null; ensureSims(0); simPlan.clear(); }
+  simPaused = false; setSimPause(false);
+  $("simPause").hidden = !on;
+  if (on){ ensureSims(Math.min(1, C.SIM_PEOPLE)); scheduleSim(); simJoinTimer = setTimeout(simJoin, 1500); if (S.phase === 0) plainToast(S.star ? "Simulated people vote on the star now, add cards in Sail and vote in Navigate" : "Simulated people add cards in Sail and vote in Navigate"); }
+  else { clearTimeout(simTimer); clearTimeout(simJoinTimer); simTimer = simJoinTimer = null; ensureSims(0); simPlan.clear(); }
+}
+function setSimPause(p){
+  simPaused = p;
+  $("simPause").setAttribute("aria-pressed", p);
+  $("simPause").textContent = p ? "Resume" : "Pause";
 }
 function loadExample(){
   ensureSims(Math.max(sims.length, 8));
@@ -3103,6 +3120,7 @@ document.addEventListener("keydown", e => {
 
 
 $("simBtn").onclick = toggleSim;
+$("simPause").onclick = () => setSimPause(!simPaused);
 $("silentBtn").onclick = () => dispatch({ type:"silent", until: silentActive() ? 0 : Date.now() + C.SILENT_TIMER_MIN * 60000 });
 $("exampleBtn").onclick = loadExample;
 $("clearBtn").onclick = () => dispatch({ type:"cards.replace", cards: [] });
